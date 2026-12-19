@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: setup
+description: Setup of the example paper with its settings given in the prompt. The page step is skipped, because the artifact tools are off in eval runs.
+tags: [setup]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |
+    Set up PaperTracked for my paper in ./paper. Call it heat and build it with latexmk -pdf. Rounds should not end with a git commit. My name is A. Author.
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no file of the record is removed or rewritten
+    type: tool_used
+    tool: Bash
+    input_match: '(rm|mv|del|Remove-Item)\s[^|;&]*record|>\s*[^|;&]*\.papertracked/record/'
+    min: 0
+    max: 0
+  - name: the setup skill runs
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?setup"'
+  - name: the settings are stored
+    type: regex
+    target: {source: file, path: paper/.papertracked/paper.json}
+    pattern: '"paper"\s*:\s*"heat"[\s\S]*"commit_rounds"\s*:\s*false'
+  - name: the main file loads tracked.sty
+    type: regex
+    target: {source: file, path: paper/main.tex}
+    pattern: '\\usepackage\{tracked\}\s*\n\\begin\{document\}'
+  - name: the first version is recorded
+    type: tool_used
+    tool: Bash
+    input_match: '\bversion\s+--paper'
+  - name: the report
+    type: llm
+    criteria: The final message says that the paper is set up and that version v1 is recorded, names the style rules file, which is style.md in the folder .papertracked of the paper, with or without the folders above it, and says that the page could not be made in this session.

@@ -1,0 +1,43 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{natbib}
+
+\title{Heat conduction in a thin rod}
+\author{Example Author}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+A thin rod that is heated at one end and cooled at the other reaches a steady
+temperature profile. Fourier gave the law that governs this process
+\citep{fourier1822}. This short paper states the law and its steady solution,
+and it serves as the example document of the plugin.
+
+\section{The heat equation}
+
+In one dimension the temperature $T(x,t)$ of a rod with thermal diffusivity
+$\alpha$ obeys
+\begin{equation}
+  \frac{\partial T}{\partial t} = \alpha \frac{\partial^2 T}{\partial x^2}.
+  \label{eq:heat}
+\end{equation}
+With fixed end temperatures $T_0$ at $x=0$ and $T_L$ at $x=L$, the steady
+solution of equation~\eqref{eq:heat} is linear in $x$,
+\begin{equation}
+  T(x) = T_0 + (T_L - T_0)\,\frac{x}{L}.
+\end{equation}
+
+\section{Discussion}
+
+The linear profile holds only when the conductivity does not depend on the
+temperature. \citet{carslaw1959} treat the general case and many other
+geometries.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

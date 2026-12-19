@@ -1,0 +1,14 @@
+[
+ {
+  "change": "C2",
+  "decision": "accepted",
+  "via": "finalize",
+  "note": null
+ },
+ {
+  "change": "C1",
+  "decision": "rejected",
+  "via": "chat",
+  "note": "keep the citation as it was"
+ }
+]

@@ -1,0 +1,25 @@
+[
+ {
+  "file": "main.tex",
+  "note": "N1",
+  "old": "this process\n\\citep{fourier1822}",
+  "new": "heat flow in solids \\citep{fourier1822}",
+  "why": "The note asks to name what the law governs."
+ },
+ {
+  "file": "main.tex",
+  "note": "N2",
+  "before": "states the law",
+  "old": "",
+  "after": " and its steady",
+  "new": " of heat conduction",
+  "why": "The note asks which law."
+ },
+ {
+  "file": "main.tex",
+  "note": null,
+  "old": " and many other\ngeometries",
+  "new": "",
+  "why": "The clause repeats the title of the cited book."
+ }
+]

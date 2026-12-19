@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "paper-tracked",
+  "owner": {
+    "name": "Mert Senkardesler"
+  },
+  "description": "The PaperTracked plugin, served from its own repository.",
+  "plugins": [
+    {
+      "name": "paper-tracked",
+      "source": "./",
+      "description": "Tracked changes for LaTeX papers written with Claude, with a record of every note, change and decision."
+    }
+  ]
+}

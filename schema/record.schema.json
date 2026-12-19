@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/BARDAK1995/paper-tracked/blob/main/schema/record.schema.json",
+  "title": "PaperTracked record event, record_format 1",
+  "description": "One line of a file in .papertracked/record/. docs/record-format.md explains each field. pt.py checks every event it writes against this file, using the keywords type, enum and pattern only. Readers ignore event kinds and fields they do not know.",
+  "type": "object",
+  "required": ["key", "event", "date", "op", "by", "tool"],
+  "properties": {
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9]+$", "description": "The paper's short name and the id of the note, version or change, joined by a slash. A page event has the id page."},
+    "event": {"type": "string", "description": "The event kind."},
+    "date": {"type": "string", "format": "date-time", "description": "ISO 8601 with the local offset."},
+    "op": {"type": "string", "pattern": "^[a-z]+-[0-9]{8}T[0-9]{12}Z-[0-9a-f]{6}$", "description": "The operation that wrote the event, which is also the name of its file."},
+    "by": {"type": "string", "description": "The author's name, or agent."},
+    "tool": {"type": "string", "description": "The plugin version that wrote the event."},
+    "corrects": {"type": "string", "description": "The op of an earlier event that this event corrects."}
+  },
+  "allOf": [
+    {"if": {"properties": {"event": {"const": "noted"}}}, "then": {"$ref": "#/$defs/noted"}},
+    {"if": {"properties": {"event": {"const": "version"}}}, "then": {"$ref": "#/$defs/version"}},
+    {"if": {"properties": {"event": {"const": "proposed"}}}, "then": {"$ref": "#/$defs/proposed"}},
+    {"if": {"properties": {"event": {"const": "decided"}}}, "then": {"$ref": "#/$defs/decided"}},
+    {"if": {"properties": {"event": {"const": "excluded"}}}, "then": {"$ref": "#/$defs/excluded"}},
+    {"if": {"properties": {"event": {"const": "page"}}}, "then": {"$ref": "#/$defs/page"}},
+    {"if": {"properties": {"event": {"const": "acted"}}}, "then": {"$ref": "#/$defs/acted"}}
+  ],
+  "$defs": {
+    "noted": {
+      "required": ["note", "text", "quote", "target", "version", "page", "reply", "context_before", "context_after"],
+      "properties": {
+        "note": {"type": "string", "pattern": "^N[0-9]+$"},
+        "text": {"type": "string", "description": "The author's note."},
+        "quote": {"type": ["string", "null"], "description": "The passage the note marks, as the PDF gives it."},
+        "target": {"type": "string", "enum": ["text", "figure"]},
+        "version": {"type": "string", "pattern": "^v[0-9]+$"},
+        "page": {"type": ["integer", "null"]},
+        "rects": {"type": ["array", "null"], "description": "The marked rectangles on the page."},
+        "figures": {"type": ["array", "null"]},
+        "reply": {"type": ["string", "null"], "description": "The agent's reply when it answered without a change."},
+        "context_before": {"type": ["string", "null"]},
+        "context_after": {"type": ["string", "null"]},
+        "page_note": {"type": ["string", "null"], "description": "The page's key of the note, which is the id of the page event that created it or the old N id of a note that came through a legacy event. A note without page_note has its note id as its page key."}
+      }
+    },
+    "version": {
+      "required": ["version", "commit", "pdf_sha256", "pages"],
+      "properties": {
+        "version": {"type": "string", "pattern": "^v[0-9]+$"},
+        "commit": {"type": ["string", "null"]},
+        "pdf_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "pages": {"type": "integer"}
+      }
+    },
+    "proposed": {
+      "required": ["change", "note", "target", "on", "origin", "file", "line", "commit", "before_tex", "before_plain", "after_tex", "after_plain", "context_before", "context_after", "context_flags", "why"],
+      "properties": {
+        "change": {"type": "string", "pattern": "^C[0-9]+$"},
+        "note": {"type": ["string", "null"], "pattern": "^N[0-9]+$"},
+        "target": {"type": "string", "enum": ["text", "figure"]},
+        "on": {"type": "string", "enum": ["original", "pending"]},
+        "origin": {"type": "string", "enum": ["author", "agent"]},
+        "file": {"type": "string", "description": "The source file, as a path inside the paper repository."},
+        "line": {"type": "integer"},
+        "commit": {"type": ["string", "null"]},
+        "before_tex": {"type": "string"},
+        "before_plain": {"type": "string"},
+        "after_tex": {"type": "string"},
+        "after_plain": {"type": "string"},
+        "context_before": {"type": "string"},
+        "context_after": {"type": "string"},
+        "context_flags": {"type": "array"},
+        "why": {"type": "string"}
+      }
+    },
+    "decided": {
+      "required": ["change", "decision", "via", "note", "commit", "text_as_decided_plain", "replaced_by"],
+      "properties": {
+        "change": {"type": "string", "pattern": "^C[0-9]+$"},
+        "decision": {"type": "string", "enum": ["accepted", "rejected", "superseded"]},
+        "via": {"type": ["string", "null"], "enum": ["finalize", "note", "chat", null], "description": "How the author gave the decision. Null for a superseded change, which no one decided."},
+        "note": {"type": ["string", "null"], "description": "The author's words. A decision from chat quotes them."},
+        "commit": {"type": ["string", "null"]},
+        "text_as_decided_plain": {"type": ["string", "null"]},
+        "replaced_by": {"type": ["string", "null"], "pattern": "^C[0-9]+$"}
+      }
+    },
+    "excluded": {
+      "required": ["change", "exclude", "why"],
+      "properties": {
+        "change": {"type": "string", "pattern": "^C[0-9]+$"},
+        "exclude": {"type": "boolean"},
+        "why": {"type": "string"}
+      }
+    },
+    "page": {
+      "required": ["url", "account"],
+      "properties": {
+        "url": {"type": "string"},
+        "account": {"type": "string", "description": "A label the author gives to the account that owns the page."},
+        "file": {"type": "string", "description": "The SHA-256 of the page file that was published."}
+      }
+    },
+    "acted": {
+      "required": ["page_event", "kind", "at", "data"],
+      "properties": {
+        "page_event": {"type": "string", "pattern": "^[A-Za-z0-9]+$", "description": "The id of the page's event document, which is also the id in the key."},
+        "kind": {"type": "string", "enum": ["note", "note-deleted", "decision", "legacy"], "description": "What the author did on the page."},
+        "ref": {"type": ["string", "null"], "description": "The note or change the action is on, null for a legacy event."},
+        "at": {"type": "string", "description": "The page's time of the action, ISO 8601 in UTC."},
+        "data": {"type": "object", "description": "The other fields of the page's event, as the page wrote them."}
+      }
+    }
+  }
+}

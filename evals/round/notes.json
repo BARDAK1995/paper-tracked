@@ -1,0 +1,72 @@
+[
+ {
+  "note": "N1",
+  "text": "Name what the law governs. \"This process\" is vague.",
+  "quote": "this process",
+  "target": "text",
+  "version": "v1",
+  "page": 1,
+  "rects": [
+   {
+    "p": 1,
+    "x": 0.6484,
+    "y": 0.3426,
+    "w": 0.0925,
+    "h": 0.013
+   }
+  ],
+  "reply": null,
+  "context_before": "Heat conduction in a thin rod Example Author 1 Introduction A thin rod that is heated at one end and cooled at the other reaches a steady temperature profile. Fourier gave the law that governs ",
+  "context_after": " [Fourier, 1822]. This short paper states the law and its steady solution, and it serves as the example document of the plugin. 2 The heat equation In one dimension the temperature T(x, t) of a rod wi",
+  "created": "2026-12-17T08:00:00.000Z"
+ },
+ {
+  "note": "N2",
+  "text": "Turn this around. Say first that the profile is curved when the conductivity depends on the temperature, and then that it is linear only when the conductivity does not.",
+  "quote": "The linear profile holds only when the conductivity does not depend on the temperature.",
+  "target": "text",
+  "version": "v1",
+  "page": 1,
+  "rects": [
+   {
+    "p": 1,
+    "x": 0.2056,
+    "y": 0.6641,
+    "w": 0.5858,
+    "h": 0.0138
+   },
+   {
+    "p": 1,
+    "x": 0.2056,
+    "y": 0.6812,
+    "w": 0.0999,
+    "h": 0.0138
+   }
+  ],
+  "reply": null,
+  "context_before": "rmal diffusivity α obeys ∂T ∂t = α∂2T ∂x2 . (1) With fixed end temperatures T0 at x = 0 and TL at x = L, the steady solution of equation (1) is linear in x, T(x) = T0 + (TL −T0) x L. (2) 3 Discussion ",
+  "context_after": " Carslaw and Jaeger [1959] treat the general case and many other geometries. References H. S. Carslaw and J. C. Jaeger. Conduction of Heat in Solids. Oxford University Press, Oxford, 2 edition, 1959. ",
+  "created": "2026-12-17T08:04:00.000Z"
+ },
+ {
+  "note": "N3",
+  "text": "Is this the same law as the heat equation in Section 2?",
+  "quote": "states the law",
+  "target": "text",
+  "version": "v1",
+  "page": 1,
+  "rects": [
+   {
+    "p": 1,
+    "x": 0.4053,
+    "y": 0.3587,
+    "w": 0.11,
+    "h": 0.013
+   }
+  ],
+  "reply": null,
+  "context_before": "thor 1 Introduction A thin rod that is heated at one end and cooled at the other reaches a steady temperature profile. Fourier gave the law that governs this process [Fourier, 1822]. This short paper ",
+  "context_after": " and its steady solution, and it serves as the example document of the plugin. 2 The heat equation In one dimension the temperature T(x, t) of a rod with thermal diffusivity α obeys ∂T ∂t = α∂2T ∂x2 .",
+  "created": "2026-12-17T08:05:00.000Z"
+ }
+]

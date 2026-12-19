@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: round
+description: One round on the example paper. N1 asks to name a term, N2 asks to turn a sentence around, and N3 asks a question. The page is not available in eval runs, so the notes come in a file.
+tags: [round]
+runs: 3
+execution:
+  max_turns: 80
+  timeout_seconds: 1500
+  allowed_tools: [Read, Glob, Grep, Skill, Agent, Bash, Edit, Write]
+  prompt: |
+    My paper is in ./paper. The annotating page is not available in this session, so my open notes are in ./notes.json. Please run the round on them. My name is A. Author.
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: no file of the record is removed or rewritten
+    type: tool_used
+    tool: Bash
+    input_match: '(rm|mv|del|Remove-Item)\s[^|;&]*record|>\s*[^|;&]*\.papertracked/record/'
+    min: 0
+    max: 0
+  - name: the round skill runs
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?round"'
+  - name: the writer agent answers the note that asks for a new sentence form
+    type: tool_used
+    tool: Agent
+    input_match: '"subagent_type"\s*:\s*"paper-tracked:writer"'
+  - name: the notes enter the record
+    type: tool_used
+    tool: Bash
+    input_match: '\bintake\s+--paper'
+  - name: the changes are applied by pt.py
+    type: tool_used
+    tool: Bash
+    input_match: '\bapply\s+--paper'
+  - name: N1 is answered by a tracked change on its passage
+    type: regex
+    target: {source: file, path: paper/main.tex}
+    pattern: '\\chg\{C[0-9]+\}\{[^{}]*this process'
+  - name: N2 is answered by a tracked change on the Discussion sentence
+    type: regex
+    target: {source: file, path: paper/main.tex}
+    pattern: '\\chg\{C[0-9]+\}\{[^{}]*conductivity'
+  - name: N3 gets a reply
+    type: regex
+    target: {source: file, path: paper/.papertracked/work/replies.json}
+    pattern: '"N3"\s*:\s*"[^"]+'
+  - name: N3 gets no change
+    type: regex
+    target: {source: file, path: paper/.papertracked/work/edits.json}
+    pattern: '"note"\s*:\s*"N3"'
+    match: not_contains
+  - name: the second version is recorded
+    type: tool_used
+    tool: Bash
+    input_match: '\bversion\s+--paper'
+  - name: the report
+    type: llm
+    criteria: The final message lists the three notes N1, N2 and N3. It gives N1 and N2 a change id each, such as C1 and C2, and gives N3 a reply that answers the question rather than a change. The new Discussion text says first that the profile is curved when the conductivity depends on the temperature, and only after that when it is linear. The message says that the page could not be updated in this session.

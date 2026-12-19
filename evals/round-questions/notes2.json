@@ -1,0 +1,44 @@
+[
+ {
+  "note": "N4",
+  "text": "Which edition of Carslaw and Jaeger do we cite? I want to check a page number in my copy.",
+  "quote": "Carslaw and Jaeger [1959]",
+  "target": "text",
+  "version": "v2",
+  "page": 1,
+  "rects": [
+   {
+    "p": 1,
+    "x": 0.3185,
+    "y": 0.7056,
+    "w": 0.2078,
+    "h": 0.0122
+   }
+  ],
+  "reply": null,
+  "context_before": "TL at x = L, the steady solution of equation (1) is linear in x, T (x) = T0 + (TL − T0 ) x . L (2) 3 Discussion The linear profile holds only when the conductivity does not depend on the temperature. ",
+  "context_after": " treat the general case and many C3 other geometries. References H. S. Carslaw and J. C. Jaeger. Conduction of Heat in Solids. Oxford University Press, Oxford, 2 edition, 1959. 1",
+  "created": "2026-12-18T09:00:00.000Z"
+ },
+ {
+  "note": "N5",
+  "text": "Is equation (2) the profile that equation (1) reaches after a long time?",
+  "quote": "is linear in x",
+  "target": "text",
+  "version": "v2",
+  "page": 1,
+  "rects": [
+   {
+    "p": 1,
+    "x": 0.3937,
+    "y": 0.5806,
+    "w": 0.0971,
+    "h": 0.0122
+   }
+  ],
+  "reply": null,
+  "context_before": "In one dimension the temperature T (x, t) of a rod with thermal diffusivity α obeys ∂T ∂t = α∂2T ∂x2 . (1) With fixed end temperatures T0 at x = 0 and TL at x = L, the steady solution of equation (1) ",
+  "context_after": ", T (x) = T0 + (TL − T0 ) x L. (2) 3 Discussion The linear profile holds only when the conductivity does not depend on the temperature. Carslaw and Jaeger [1959] treat the general case and many C3 ot",
+  "created": "2026-12-18T09:02:00.000Z"
+ }
+]
