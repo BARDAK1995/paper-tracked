@@ -9,7 +9,7 @@
     {
       "name": "paper-tracked",
       "source": "./",
-      "description": "Tracked changes for LaTeX papers written with Claude, with a record of every note, change and decision."
+      "description": "Agentic workflows of publishing, refinement and version control, with a record of every note, change and decision."
     }
   ]
 }

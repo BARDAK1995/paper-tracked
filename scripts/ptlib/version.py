@@ -14,6 +14,8 @@ from . import record, tex
 
 WARNING = "Package tracked Warning: Change tags may have moved."
 OUTPUT = re.compile(r"Output written on\s+.*?\((\d+)\s+pages?", re.S)
+# A LaTeX error starts its line with "! ", or with "file.ext:line: " when the build uses -file-line-error.
+ERROR = re.compile(r"^(?:! |.*\.[A-Za-z]+:\d+: )")
 
 
 def version(paper: Path, commit: str | None = None) -> dict:
@@ -38,5 +40,5 @@ def version(paper: Path, commit: str | None = None) -> dict:
     event = {"event": "version", "version": f"v{max(numbers, default=0) + 1}", "commit": commit,
              "pdf_sha256": hashlib.sha256(pdf.read_bytes()).hexdigest(), "pages": int(pages.group(1))}
     record.write_op(paper, "version", "agent", [event])
-    errors = [line for line in text.splitlines() if line.startswith("! ")]
+    errors = [line for line in text.splitlines() if ERROR.match(line)]
     return {"version": event["version"], "pages": event["pages"], "errors": errors}

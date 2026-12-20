@@ -66,12 +66,30 @@
 % Layout. \chgmark adds only zero-width nodes to the text, and the tags are
 % drawn outside the text, so the tags move no line and no page break.
 %
+% Names. The commands of this file are \chg, \chgcopy, \chgmark,
+% \chgtagfont, \chggap, \chgtagsep and \chgtaggap. When one of them is
+% already defined, by the paper or by a package it loads, the build fails
+% with an error that names the command, and this file defines none of its
+% commands. The paper's own commands are kept. The check runs after the
+% packages this file loads, right before its definitions. A command that is
+% only \relax counts as free, as it does for \newcommand. Without the check,
+% a paper's own \chg would be replaced in silence, and each of its calls
+% would take text of the paper as the tag, old text and new text of a change.
+%
 % Engines. pdfLaTeX and LuaLaTeX, LaTeX 2020-10 or later (shipout hooks and
 % \ReadonlyShipoutCounter). XeLaTeX has the pdfTeX position commands and is
 % untested.
 \ProvidesPackage{tracked}
 \RequirePackage{xcolor}
 \@ifpackageloaded{ulem}{}{\RequirePackage[normalem]{ulem}}
+\newif\ifchg@taken
+\def\chg@check#1{\ifdefined#1\ifx#1\relax\else\chg@takentrue
+  \PackageError{tracked}{\string#1 is already defined}%
+  {PaperTracked needs \string#1 for its tracked changes. If the paper defines\MessageBreak
+   it, rename the paper's command and its uses, then build again}\fi\fi}
+\chg@check\chg\chg@check\chgcopy\chg@check\chgmark\chg@check\chgtagfont
+\chg@check\chggap\chg@check\chgtagsep\chg@check\chgtaggap
+\ifchg@taken\expandafter\endinput\fi
 \providecolor{chgold}{rgb}{0.80,0.00,0.00}
 \providecolor{chgnew}{rgb}{0.00,0.25,0.80}
 \providecolor{chgtag}{rgb}{0.00,0.25,0.80}

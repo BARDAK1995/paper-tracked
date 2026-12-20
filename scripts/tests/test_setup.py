@@ -68,6 +68,19 @@ class Setup(unittest.TestCase):
         with self.assertRaisesRegex(UsageError, "already set up"):
             self.run_setup()
 
+    def test_a_tracked_sty_of_the_paper_is_not_replaced(self):
+        # A paper's own tracked.sty would be lost, and its \chg replaced by the plugin's with no error.
+        own = b"\\newcommand{\\chg}[1]{#1}\n"
+        (self.paper / "tracked.sty").write_bytes(own)
+        source = self.main.read_bytes()
+        with self.assertRaisesRegex(UsageError, "tracked.sty already exists"):
+            self.run_setup()
+        self.assertEqual((self.paper / "tracked.sty").read_bytes(), own)
+        self.assertEqual(self.main.read_bytes(), source)
+        self.assertFalse((self.paper / ".papertracked").exists())
+        (self.paper / "tracked.sty").write_bytes((REPO / "tex" / "tracked.sty").read_bytes())
+        self.run_setup()
+
     @unittest.skipUnless(shutil.which("latexmk") and shutil.which("pdflatex"), "latexmk or pdflatex is missing")
     def test_a_set_up_paper_builds_with_its_default_command_and_records_its_first_version(self):
         # latexmk without a file name builds every .tex file of the folder, so the shipped macros must not be one.

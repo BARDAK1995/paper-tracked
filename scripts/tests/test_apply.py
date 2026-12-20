@@ -163,6 +163,16 @@ class Version(Case):
         with self.assertRaisesRegex(UsageError, "not settled"):
             version.version(self.paper)
 
+    def test_errors_are_listed_in_both_forms_of_the_log(self):
+        # With -file-line-error a LaTeX error line starts with the file and the line number, not with "! ".
+        lines = ["! Undefined control sequence.", "./tracked.sty:84: Package tracked Error: \\chg is already defined.",
+                 "C:/paper/main.tex:12: Undefined control sequence.", "./sec:a.tex:20: Undefined control sequence."]
+        self.build_output("\n".join(["LaTeX Warning: Reference `x' on page 1 undefined on input line 12.",
+                                      "Timeline:12: finished",
+                                      "Overfull \\hbox (1.2pt too wide) in paragraph at lines 12--13", *lines,
+                                      "Output written on main.pdf (2 pages, 1234 bytes).", ""]))
+        self.assertEqual(version.version(self.paper)["errors"], lines)
+
     def test_a_pdf_older_than_the_source_is_refused(self):
         self.build_output("Output written on main.pdf (2 pages, 1234 bytes).\n")
         old = time.time() - 60

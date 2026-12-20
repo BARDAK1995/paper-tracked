@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "paper-tracked",
   "displayName": "PaperTracked",
-  "version": "0.1.2",
-  "description": "Tracked changes for LaTeX papers written with Claude. You annotate the compiled PDF, Claude answers each note with a tracked change that stays visible until you accept or reject it, and every note, change and decision is kept in a record inside the paper.",
+  "version": "0.1.3",
+  "description": "Agentic workflows of publishing, refinement and version control. You annotate the compiled PDF, Claude answers each note with a tracked change that stays visible until you accept or reject it, and every note, change and decision is kept in a record inside the paper.",
   "author": {
     "name": "Mert Senkardesler"
   },

@@ -1,8 +1,18 @@
 # Changelog
 
+## 0.1.3 (2026-12-20)
+
+The first public release. Versions 0.1.0 to 0.1.2 were private. This release is 0.1.2 with three fixes, a stronger mark on the passage of a note being written, and a revised README.
+
+- `tex/tracked.sty` checks its seven commands when it loads. They are `\chg`, `\chgcopy`, `\chgmark`, `\chgtagfont`, `\chggap`, `\chgtagsep` and `\chgtaggap`. When the paper or one of its packages already defines one, the build fails with an error that names the command, and the file defines none of its commands. The paper's own commands are kept. Release 0.1.2 replaced `\chg`, `\chgcopy` and `\chgmark` in silence, so a paper with its own `\chg` lost text with no error. The first build of setup now shows the error.
+- `pt.py setup` refuses a paper whose folder already holds a `tracked.sty` that is not the plugin's, because it would replace that file. Release 0.1.2 replaced it in silence.
+- `pt.py version` also finds the LaTeX errors of a build that uses `-file-line-error`, whose error lines start with the file name and the line number.
+- While a note is being written, the page marks its passage as strongly as the selection that made it. Release 0.1.2 marked that passage fainter than the selection, at 16% blue instead of 30%.
+- The README and the descriptions of the plugin and its marketplace are rewritten.
+
 ## 0.1.2 (2026-12-18)
 
-The first public release. Versions 0.1.0 and 0.1.1 were private.
+Private, like 0.1.0 and 0.1.1.
 
 The macro file `tex/tracked.sty` and the page `page/desk.html`, which the plugin copies into a paper, are under 0BSD, which asks nothing of a paper that contains them. The page also holds the text layer rules of PDF.js, which stay under the Apache 2.0 license with their notice in the file. The plugin itself is under the MIT license. The repository holds the plugin manifest, its own marketplace and an example paper.
 

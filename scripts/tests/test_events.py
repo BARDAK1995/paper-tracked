@@ -243,7 +243,7 @@ class Events(unittest.TestCase):
     def test_the_view_shows_taken_documents_and_hides_their_fold_notes(self):
         """A document of the notes collection is shown only when it has taken true, and it hides the fold note whose
         key is its page_note. An untaken document from a page before events reaches the view only through its legacy
-        event, so its deletion hides it Python and the page agree on each case."""
+        event, so its deletion hides it. Python and the page agree on each case."""
         old = dict(NOTES[0], note="N3", text="An old note.")
         converted = {"Lnotes0": {"kind": "legacy", "coll": "notes", "at": LEGACY_AT, "converted": at(0), "docs": {"N3": old}},
                      eid(1): {"kind": "note-deleted", "ref": "N3", "at": at(1)},

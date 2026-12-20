@@ -8,7 +8,6 @@ read it, and tells git to ignore that copy and the round's work files.
 """
 import json
 import re
-import shutil
 from pathlib import Path
 
 from . import PLUGIN_ROOT, UsageError
@@ -46,13 +45,20 @@ def setup(paper: Path, name: str, main: str, build: str, commit_rounds: bool) ->
     begin = BEGIN_DOCUMENT.search(source)
     if not begin:
         raise UsageError(f"{main} has no \\begin{{document}}, so it is not the main file.")
+    macros = main_path.parent / "tracked.sty"
+    if macros.exists() and macros.read_bytes() != (PLUGIN_ROOT / "tex" / "tracked.sty").read_bytes():
+        raise UsageError(f"{macros.relative_to(paper).as_posix()} already exists and is not the file of this plugin. "
+                         "Setup would replace it. Rename or remove it, then run setup again.")
     written = []
     if not LOADS_TRACKED.search(tex.strip_comments(source[:begin.start()])):
         newline = "\r\n" if "\r\n" in source else "\n"
         tex.write_source(main_path, source[:begin.start()] + LOAD_LINE + newline + source[begin.start():])
         written.append(main)
-    shutil.copy(PLUGIN_ROOT / "tex" / "tracked.sty", main_path.parent / "tracked.sty")
-    written.append((main_path.parent / "tracked.sty").relative_to(paper).as_posix())
+    if not macros.exists():
+        # Mode x never replaces a file, also one made since the check above.
+        with open(macros, "xb") as out:
+            out.write((PLUGIN_ROOT / "tex" / "tracked.sty").read_bytes())
+        written.append(macros.relative_to(paper).as_posix())
     (folder / "record").mkdir(parents=True, exist_ok=True)
     if not (folder / "style.md").exists():
         (folder / "style.md").write_text(STYLE_TEMPLATE, encoding="utf-8", newline="\n")

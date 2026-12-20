@@ -1,14 +1,18 @@
 # PaperTracked
 
-PaperTracked is a Claude Code plugin for writing LaTeX papers with Claude. Every change Claude makes stays visible and tracked until you decide it.
+PaperTracked is a Claude Code plugin for agentic workflows of publishing, refinement and version control. A paper is no longer written by you and two or three collaborators. Swarms of agents from different labs, with different heuristics, work on the same paper, and their work needs version control. Every change Claude makes stays visible and tracked until you decide it.
 
-You read the compiled PDF and annotate it on a page in claude.ai. Claude answers each note with a tracked change, `\chg{C12}{old text}{new text}`, or with a reply. The next PDF shows the old text struck through in red, the new text in blue, and the change id in the right margin. You accept or reject each change, and the decision removes the tag.
+You read the compiled PDF and annotate it on a page in claude.ai. Claude answers each note with a tracked change, `\chg{C12}{old text}{new text}`, or with a reply. The next PDF shows the old text struck through in red, the new text in blue, and the change id in the right margin. You accept or reject each change. Accepting keeps the new text and rejecting keeps the old text. Either removes the `\chg` tag from the source.
 
-Every note, change and decision is written to a record inside the paper, in `.papertracked/record/`. The record only grows, so the history of a paper can be read later, by you or by an agent that learns your writing style.
+PaperTracked keeps more than versions. Every note, change and decision is written to a record inside the paper, in `.papertracked/record/`, and the record only grows. Your decisions hold your taste heuristics. The record keeps them as organized data, so future agents and your own workflows can learn from them and get better indefinitely.
+
+![The PaperTracked page in claude.ai. Three passages of the PDF are selected and annotated, Send copies the round request, and version 2 opens with four tracked changes.](docs/media/round.gif)
+
+*A round on a 21-page paper. Three notes go in on the page, and Send copies the request. The round runs in Claude Code, which the recording leaves out. Version 2 comes back with four tracked changes.*
 
 ## Status
 
-Release 0.1.2 is the first public release. It covers rounds on text notes, the finalize skill for decisions, and the record. Style learning and figure notes follow in later releases.
+Release 0.1.3 is the first public release. It works on LaTeX papers and covers rounds on text notes, the finalize skill for decisions, and the record. Style learning and figure notes follow in later releases.
 
 ## Install
 
@@ -19,18 +23,26 @@ claude plugin install paper-tracked@paper-tracked
 
 ## Use
 
-1. In the folder of a LaTeX paper, ask Claude to set up PaperTracked. Setup asks for a short name of the paper, its build command, and whether each round should end with a git commit. It builds the paper and makes its page.
-2. On the page, select text in the PDF and write a note on it.
+1. In the folder of a LaTeX paper, ask Claude to set up PaperTracked. Setup asks for a short name of the paper, its build command, and whether each round and each Finalize request should end with a git commit. It makes the folder `.papertracked/`, copies `tracked.sty` beside the main file and adds `\usepackage{tracked}` before `\begin{document}`. Then it builds the paper and makes its page.
+2. On the page, select text in the PDF and press Annotate. Write the note and press Save note.
 3. Press Send at the upper right of the page and paste the request it copies into Claude Code. A page cannot start a Claude Code session, so Send copies the request instead of sending it. Claude answers each note with a tracked change or a reply, builds the next PDF and puts it on the page.
-4. On the page, accept or reject each change. Pointing at a change's tag in the PDF shows an Accept button beside it, and one click accepts the change. Then press Send again, and its request asks Claude to finalize.
+4. On the Changes tab of the page, press Accept or Reject for each change. Pointing at a change's tag in the PDF shows an Accept button beside it, and one click accepts the change. Then press Send again, and its request asks Claude to finalize.
+
+![The Changes tab of the page. Three changes are accepted and one is rejected, Send copies the finalize request, and the next version opens with no change waiting.](docs/media/decide.gif)
+
+*Decisions on the four changes of that round. Three are accepted and one is rejected. Finalize runs in Claude Code, which the recording leaves out.*
 
 The page records each of your actions as one event, and the next round or Finalize request copies every event into the record. An edited note, a deleted note and a decision you took back therefore stay in the record.
 
 The Export desk data button on the page saves one zip file with every document of the page and the PDF of the newest version.
 
+![The Export desk data button of the page. A press saves one zip file, and a message names the file.](docs/media/export.gif)
+
+*The export of the same paper, with 60 documents and the PDF of version 3.*
+
 To try the plugin, use the example paper in `example/`, which is `example/main.tex` with `example/refs.bib`. Copy the folder and follow the four steps in the copy. The folder also holds the fixtures that the tests read, in `example/fixtures/`.
 
-Each paper has a style rules file, `.papertracked/style.md`. The writer agent reads it before it rewrites a passage, and each round lists every change whose new text matches one of its patterns.
+Each paper has a style rules file, `.papertracked/style.md`. You write the paper's style rules there as plain sentences. The writer agent reads them before it rewrites a passage. You add regular expressions to its section Patterns, in the form its comment shows. Each round lists every change whose new text matches one. The plugin ships no patterns.
 
 ## Requirements
 
@@ -42,13 +54,16 @@ Setup publishes the page file, `.papertracked/page.html`, and declares the page'
 
 Without the artifact tools, setup skips the page and says that the page waits for a session that has them. A round then takes your notes from a file you give and skips the page step.
 
-The page loads PDF.js 3.11.174 from cdnjs, so the page needs the network. It loads JSZip 3.10.1 from cdnjs on the first press of the Export desk data button. The script tags of PDF.js and JSZip carry integrity hashes, so the browser refuses a changed file. PDF.js is by Mozilla, under the Apache 2.0 license. Of its code, the repository holds only the text layer rules in the page's style sheet, with their notice.
+The page loads PDF.js 3.11.174 from cdnjs, so the page needs the network. It loads JSZip 3.10.1 from cdnjs on the first press of the Export desk data button. The script tags of PDF.js and JSZip carry integrity hashes, so the browser refuses a changed file.
 
 ## Settings
 
 The plugin has one setting, `home_dir`, the folder that receives a copy of a paper's record when you ask for one. The command `claude plugin configure paper-tracked@paper-tracked` shows `home_dir` as not set until you set it. The default, `~/papertracked`, applies while it is not set.
 
 ## Development
+
+<details>
+<summary>Tests, eval cases and their cost</summary>
 
 The tests use the standard library. Run them from the repository root.
 
@@ -61,6 +76,7 @@ The tests that need a tool beyond Python are these.
 - The TeX tests need `latexmk`, `pdflatex`, `bibtex`, `lualatex` and `biber`.
 - One record test needs `git`.
 - The five browser tests of the page need Node 22 or later, Edge, Chrome or Chromium, `latexmk`, and the network to reach cdnjs.
+- Two event tests need `node`.
 
 A test whose tool is missing is skipped, and unittest reports the number skipped. The browser tests do not check for the network, so without it they fail.
 
@@ -74,7 +90,9 @@ The flag `--ablation none` leaves out the runs without the plugin. The flag `--n
 
 Each case runs 3 times, and each run is a paid Claude session. The release has five cases, so a full run is 15 sessions. On 2026-12-18, two full runs cost 3.51 and 3.45 USD.
 
-The cases need TeX. They grant Bash, so every command runs in Claude Code's sandbox. Native Windows has no sandbox, so run the cases under WSL2, macOS or Linux. If git is installed, it must be Git 2.31 or later, because an older git stops the command before any case.
+The cases need TeX. They grant Bash, so every command runs in Claude Code's sandbox. Native Windows has no sandbox, so run the cases under WSL2, macOS or Linux. On Linux, install `bubblewrap` and `socat` first. If git is installed, it must be Git 2.31 or later, because an older git stops the command before any case.
+
+</details>
 
 ## License
 

@@ -256,6 +256,45 @@ class Build(unittest.TestCase):
         self.assertEqual(re.search(r"^GAPS (.*)$", log, re.M).group(1).split(), ["0.0pt"] * 8)
         self.assertEqual(re.search(r"^LINES (.*)$", log, re.M).group(1).split(), ["1", "2"])
 
+    @unittest.skipUnless(tools("pdflatex"), "pdflatex is missing")
+    def test_a_command_the_paper_already_defines_stops_the_run(self):
+        # Without the check, a paper's own \chg is replaced in silence, and "First \chg{revised} sentence."
+        # prints "First s entence." with no error. With it, the run has one error for the taken command, the
+        # paper's command still works, and none of the other commands is defined.
+        names = ["chg", "chgcopy", "chgmark", "chgtagfont", "chggap", "chgtagsep", "chgtaggap"]
+        for name in names:
+            with self.subTest(name=name):
+                others = "".join("\\ifdefined\\%s %s\\fi" % (n, n) for n in names if n != name)
+                source = ("\\documentclass{article}\n\\newcommand{\\%s}[1]{\\typeout{KEPT #1}}\n"
+                          "\\usepackage{tracked}\n\\typeout{DEFINED[%s]}\n\\begin{document}\n"
+                          "First \\%s{revised} sentence.\n\\end{document}\n" % (name, others, name))
+                log = self.run_tex(self.folder(name, source), "pdflatex")
+                errors = [line for line in log.splitlines() if line.startswith("!")]
+                self.assertEqual(errors, ["! Package tracked Error: \\%s is already defined." % name])
+                self.assertIn("KEPT revised", log)
+                self.assertIn("DEFINED[]", log)
+
+    @unittest.skipUnless(tools("pdflatex"), "pdflatex is missing")
+    def test_each_taken_command_has_its_error_and_a_relax_name_is_free(self):
+        # \csname chgmark\endcsname leaves \chgmark as \relax, which \newcommand also treats as free.
+        source = ("\\documentclass{article}\n\\def\\chg{X}\\def\\chggap{Y}\\csname chgmark\\endcsname\n"
+                  "\\usepackage{tracked}\n\\begin{document}\nText.\n\\end{document}\n")
+        log = self.run_tex(self.folder("two", source), "pdflatex")
+        errors = [line for line in log.splitlines() if line.startswith("!")]
+        self.assertEqual(errors, ["! Package tracked Error: \\chg is already defined.",
+                                  "! Package tracked Error: \\chggap is already defined."])
+
+
+    @unittest.skipUnless(tools("pdflatex"), "pdflatex is missing")
+    def test_a_command_defined_while_the_packages_of_tracked_load_is_seen(self):
+        # The check runs after xcolor and ulem load, so a command that their loading defines is seen too.
+        source = ("\\documentclass{article}\n\\AddToHook{package/xcolor/after}{\\newcommand{\\chg}[1]{\\typeout{KEPT #1}}}\n"
+                  "\\usepackage{tracked}\n\\begin{document}\nFirst \\chg{revised} sentence.\n\\end{document}\n")
+        log = self.run_tex(self.folder("hook", source), "pdflatex")
+        self.assertEqual([line for line in log.splitlines() if line.startswith("!")],
+                         ["! Package tracked Error: \\chg is already defined."])
+        self.assertIn("KEPT revised", log)
+
 
 if __name__ == "__main__":
     unittest.main()
