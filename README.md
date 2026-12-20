@@ -42,6 +42,12 @@ The Export desk data button on the page saves one zip file with every document o
 
 To try the plugin, use the example paper in `example/`, which is `example/main.tex` with `example/refs.bib`. Copy the folder and follow the four steps in the copy. The folder also holds the fixtures that the tests read, in `example/fixtures/`.
 
+Three requests start the three skills. The second and the third are the requests that Send copies. Here `heat` stands for the short name you gave the paper at setup.
+
+- Set up PaperTracked for my paper in ./paper.
+- Run the PaperTracked round on my notes for the paper heat.
+- Finalize my PaperTracked decisions for the paper heat.
+
 Each paper has a style rules file, `.papertracked/style.md`. You write the paper's style rules there as plain sentences. The writer agent reads them before it rewrites a passage. You add regular expressions to its section Patterns, in the form its comment shows. Each round lists every change whose new text matches one. The plugin ships no patterns.
 
 ## Requirements
@@ -55,6 +61,8 @@ Setup publishes the page file, `.papertracked/page.html`, and declares the page'
 Without the artifact tools, setup skips the page and says that the page waits for a session that has them. A round then takes your notes from a file you give and skips the page step.
 
 The page loads PDF.js 3.11.174 from cdnjs, so the page needs the network. It loads JSZip 3.10.1 from cdnjs on the first press of the Export desk data button. The script tags of PDF.js and JSZip carry integrity hashes, so the browser refuses a changed file.
+
+[PRIVACY.md](PRIVACY.md) says what the plugin and its page store, and where.
 
 ## Settings
 

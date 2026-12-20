@@ -9,6 +9,9 @@
   },
   "homepage": "https://github.com/BARDAK1995/paper-tracked",
   "repository": "https://github.com/BARDAK1995/paper-tracked",
+  "documentationUrl": "https://github.com/BARDAK1995/paper-tracked#readme",
+  "supportUrl": "https://github.com/BARDAK1995/paper-tracked/issues",
+  "privacyPolicyUrl": "https://github.com/BARDAK1995/paper-tracked/blob/main/PRIVACY.md",
   "license": "MIT",
   "keywords": ["latex", "writing", "tracked-changes", "papers", "review"],
   "userConfig": {
