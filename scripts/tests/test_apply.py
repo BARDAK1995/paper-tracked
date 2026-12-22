@@ -1,6 +1,7 @@
 """apply writes tracked changes, and version checks that the tags have settled."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from helpers import EXAMPLE, ORIGINAL, REPO, ROUND1, SCRIPTS, paper_copy, without_tags  # noqa: E402
 from ptlib import UsageError  # noqa: E402
-from ptlib import apply, record, tex, version  # noqa: E402
+from ptlib import apply, decide, record, tex, version  # noqa: E402
 
 
 class Case(unittest.TestCase):
@@ -190,6 +191,231 @@ class Version(Case):
                        capture_output=True, timeout=600)
         result = version.version(self.paper)
         self.assertEqual((result["version"], result["errors"]), ("v1", []))
+
+
+def snapshot(paper):
+    """Include record files and rewrites of identical source bytes."""
+    return {p.relative_to(paper): (p.stat().st_mtime_ns, p.read_bytes())
+            for p in paper.rglob("*") if p.is_file()}
+
+
+class JoinedText(Case):
+    """Check the text an author would get, including both sides of each edit."""
+
+    def refuse(self, paper, edits, advice):
+        before = snapshot(paper)
+        with self.assertRaises(UsageError) as caught:
+            apply.apply(paper, edits)
+        self.assertEqual(snapshot(paper), before)
+        self.assertRegex(str(caught.exception), advice)
+
+    def test_unsafe_join_refuses_the_whole_operation_before_writing_either_file(self):
+        # Prefix, old, new, suffix. The command can also come from unchanged text.
+        cases = [
+            ("$p", "=", r"\le", "q$"),
+            (r"$p\le", "+", "x", "q$"),
+            (r"$p\le", "+", "", "q$"),
+            ("Words ", "and so on", r"\ldots", " here."),
+            (r"Words \ldots", ",", "", " here."),
+            ("Use ", "this", r"\foo", "[note]"),
+            ("Use ", "this", r"\foo", "  *"),
+            (r"Use \foo", "!", "[note]", "."),
+            (r"Use \foo", "!", "", "  *"),
+            ("First\n", "Remove me", "", "\nLast"),
+            ("First\n  ", "Remove me", "", " \t\nLast"),
+            ("$p", "=", r"\le", " q$"),
+            (r"\(p", "=", r"\le", r" q\)"),
+            ("Use ", r"\foo", r"\bar", "  [a]{text}"),
+            ("Use ", r"\foo", r"\bar", "*{text}"),
+            (r"Use \TeX  ", "\t", "", "  here."),
+            ("Use \\TeX% note\n ", "\t", "", "  here."),
+            (r"\foo  ", "\t", "", " [note]"),
+            (r"\foo  ", "\t", "", " *"),
+            (r"$\alpha  ", ",", "", " q$"),
+            ("$\\alpha% note\n  ", ",", "", " q$"),
+            (r"Type \verb|$| first ", "and so on", r"\ldots", " here."),
+            (r"$\hbox{Words ", "and so on", r"\ldots", " here.}$"),
+            (r"\begin{proof}", "Using [5], we get", "[5] gives", r" x.\end{proof}"),
+            (r"\item ", "First [1]", "[1]", " shows."),
+            ("A\\\\\n", "ref", "[3]", " word"),
+            ("co-", "axial", "", "-type"),
+            ("a<", "x", "", "<b"),
+            ("a,", "x", "", ",b"),
+            ("a?", "x", "", chr(96) + "b"),
+        ]
+        for nl in ("\n", "\r\n"):
+            for i, (left, old, new, right) in enumerate(cases):
+                with self.subTest(nl=nl, left=left, old=old, new=new, right=right):
+                    paper = paper_copy(self.tmp / f"join-{len(nl)}-{i}")
+                    (paper / "main.tex").write_bytes(b"First file.\n\\input{part}\n")
+                    (paper / "part.tex").write_bytes((left + old + right + "\n").replace("\n", nl).encode())
+                    edits = [{"file": "main.tex", "old": "First", "new": "Earlier", "why": "Order."},
+                             {"file": "part.tex", "old": old, "new": new, "why": "Shorter."}]
+                    self.refuse(paper, edits, r"(?i)line break|newline|end of (?:the )?line" if old == "Remove me"
+                                else r"\{\}|(?i:brace|group|widen|include)")
+
+    def test_adjacent_edits_are_checked_together_in_either_order(self):
+        # Each edit by itself would be safe. Together they consume the operand,
+        # swallow a space, introduce an option or remove all text on the line.
+        for i, (source, a, b) in enumerate([
+            ("$p=+z$", ("=", r"\le"), ("+", "q")),
+            ("Words yet!here", ("yet", r"\ldots"), ("!", " ")),
+            ("Use this!now", ("this", r"\foo"), ("!", "[x]")),
+            ("First\nAB\nLast", ("A", ""), ("B", "")),
+        ]):
+            for j, pair in enumerate(((a, b), (b, a))):
+                with self.subTest(source=source, pair=pair):
+                    paper = paper_copy(self.tmp / f"pair-{i}-{j}")
+                    (paper / "main.tex").write_bytes(source.encode())
+                    edits = [{"file": "main.tex", "old": old, "new": new, "why": "Revise."} for old, new in pair]
+                    self.refuse(paper, edits, r"(?i)line break|newline|end of (?:the )?line" if "\n" in source
+                                else r"\{\}|(?i:brace|group|widen|include)")
+
+    def test_supersession_checks_the_new_edge_and_leaves_the_previous_proposal_intact(self):
+        self.main.write_bytes(b"$p=q$\n")
+        apply.apply(self.paper, [{"file": "main.tex", "old": "=", "new": "<", "why": "Bound."}])
+        edit = {"file": "main.tex", "replaces": "C1", "new": r"\le", "why": "Include equality."}
+        self.refuse(self.paper, [edit], r"\{\}|(?i:brace|group|widen|include)")
+
+    def test_a_safe_supersession_keeps_the_original_old_text(self):
+        self.main.write_bytes(b"$p=q$\n")
+        apply.apply(self.paper, [{"file": "main.tex", "old": "=", "new": "<", "why": "Bound."}])
+        edit = {"file": "main.tex", "replaces": "C1", "new": r"\le{}", "why": "Include equality."}
+        result = apply.apply(self.paper, [edit])
+        self.assertEqual(result[0]["superseded"], ["C1"])
+        self.assertEqual(self.main.read_bytes(), b"$p\\chg{C2}{=}{\\le{}}q$\n")
+
+    def test_a_safe_pair_must_also_be_safe_when_the_neighbor_is_rejected(self):
+        edits = [{"file": "main.tex", "old": "=", "new": r"\le", "why": "Bound."},
+                 {"file": "main.tex", "old": "q", "new": "+", "why": "Unary plus."}]
+        self.main.write_bytes(b"$p=qz$")
+        for i, pair in enumerate((edits, edits[::-1])):
+            with self.subTest(pair=pair):
+                paper = paper_copy(self.tmp / f"pair-{i}")
+                (paper / "main.tex").write_bytes(self.main.read_bytes())
+                self.refuse(paper, pair, r"\{\}|(?i:group|both|together)")
+        apply.apply(self.paper, [{"file": "main.tex", "old": "=q", "new": r"\le+", "why": "One passage."}])
+        decide.decide(self.paper, [{"change": "C1", "decision": "accepted", "via": "chat"}], "Ada")
+        self.assertEqual(self.main.read_bytes(), b"$p\\le+z$")
+
+    def test_a_later_edit_must_not_make_a_pending_line_deletion_unsafe(self):
+        for nl in ("\n", "\r\n"):
+            with self.subTest(nl=nl):
+                paper = paper_copy(self.tmp / f"lines-{len(nl)}")
+                main = paper / "main.tex"
+                source = "Alpha one.\nBeta two.\n\nGamma three.\n"
+                main.write_bytes(source.replace("\n", nl).encode())
+                apply.apply(paper, [{"file": "main.tex", "old": "Beta two.", "new": "", "why": "Shorter."}])
+                edit = {"file": "main.tex", "old": "\n", "after": "Gamma", "new": "", "why": "Join."}
+                self.refuse(paper, [edit], r"\bC1\b")
+                self.refuse(paper, [{"file": "main.tex", "old": "\n\nGamma", "new": "\nGamma",
+                                     "why": "Join."}], r"paragraph")
+                decide.decide(paper, [{"change": "C1", "decision": "accepted", "via": "chat"}], "Ada")
+                self.assertEqual(main.read_bytes(), source.replace("Beta two.", "").replace("\n", nl).encode())
+
+    def test_a_percent_earlier_in_a_url_needs_a_new_line_before_the_proposal(self):
+        prefix = b"See \\url{https://example.org/a%20b}"
+        self.main.write_bytes(prefix + b" and this example.\n")
+        edits = [{"file": "main.tex", "old": "this", "new": "that", "why": "Refer back."}]
+        self.refuse(self.paper, edits, r"(?i)%.*URL.*start a new line")
+        self.main.write_bytes(prefix + b"\nand this example.\n")
+        apply.apply(self.paper, edits)
+        self.assertEqual(self.main.read_bytes(), prefix + b"\nand \\chg{C1}{this}{that} example.\n")
+
+    def test_reading_back_a_damaged_tag_stops_the_entire_batch(self):
+        cases = [
+            ("A\\footnote{one bad word\n and more} tail.", "bad", "good % check"),
+            ("A bad word.", "bad", "good % check"),
+            ("A bad word.", "bad", "good\\"),
+            ("A % bad word\nSecond.", "bad", "good"),
+            ("A\\footnote{one bad% word\n and more} tail.", "bad%", "good"),
+        ]
+        for nl in ("\n", "\r\n"):
+            for i, (source, old, new) in enumerate(cases):
+                with self.subTest(nl=nl, source=source, old=old, new=new):
+                    paper = paper_copy(self.tmp / f"damage-{i}-{len(nl)}")
+                    (paper / "main.tex").write_bytes(b"First file.\n\\input{part}\n")
+                    (paper / "part.tex").write_bytes(source.replace("\n", nl).encode())
+                    edits = [{"file": "main.tex", "old": "First", "new": "Earlier", "why": "Order."},
+                             {"file": "part.tex", "old": old, "new": new, "why": "Change."}]
+                    self.refuse(paper, edits, r"(?i)tag|comment|command|brace|escape")
+
+    def test_inserting_a_label_before_the_item_option_is_unsafe(self):
+        self.main.write_bytes(b"\\item[1] words.")
+        edit = {"file": "main.tex", "before": r"\item", "after": "[1]", "new": "[2]", "why": "Another label."}
+        self.refuse(self.paper, [edit], r"\{\}|(?i:option|group)")
+
+    def test_citation_option_requires_the_command_in_both_texts(self):
+        self.main.write_bytes(b"See \\cite{a}.")
+        edit = {"file": "main.tex", "before": r"\cite", "after": "{a}", "new": "[p.~3]", "why": "Give page."}
+        advice = (r"Accept would let \cite read the [ after it. If it should, take \cite and everything "
+                  "it reads into both texts. If not, start the new text with {}.")
+        self.refuse(self.paper, [edit], re.escape(advice))
+
+    def test_safe_joins_keep_the_exact_accepted_bytes(self):
+        cases = [
+            (r"See \cite{a}.", r"\cite{a}", r"\cite[p.~3]{a}"),
+            (r"\item First", "First", "{}[1] First"),
+            ("$p=q$", "=", r"\le{}"),
+            ("$p= q$", "= ", "\\le "),
+            (r"\(p= q\)", "= ", "\\le "),
+            ("and so on here", "and so on", r"\ldots{}"),
+            ("First\nRemove\nLast", "Remove\n", ""),
+            ("Use this [x]", "this", r"\foo{}"),
+            (r"\foo  [a]{text}", r"\foo  [a]", r"\bar  [a]"),
+            (r"\foo*{text}", r"\foo*", r"\bar*"),
+            (r"\foo  [a]{text}", "[a]", "[b]"),
+            (r"Type \verb|$| first and so on here.", "and so on", r"\ldots{}"),
+            (r"A\footnote{bad word} tail.", "bad", r"good \% check"),
+            ("A bad word.", "bad", "good % check\nindeed"),
+            (r"\begin{proof}Using [5], we get x.\end{proof}", "Using [5], we get", "{}[5] gives"),
+            ("Words!more", "!", r"\%"),
+            ("Words! more", "!", r"\&"),
+            ("Words!% comment\nmore", "!", r"\ldots"),
+            ("% \\foo\nFirst\n\nLast", "First", "Opening"),
+        ]
+        for nl in ("\n", "\r\n"):
+            for i, (source, old, new) in enumerate(cases):
+                with self.subTest(nl=nl, source=source, new=new):
+                    paper = paper_copy(self.tmp / f"safe-{len(nl)}-{i}")
+                    main = paper / "main.tex"
+                    main.write_bytes((source + "\n").replace("\n", nl).encode())
+                    apply.apply(paper, [{"file": "main.tex", "old": old, "new": new, "why": "Revise."}])
+                    decide.decide(paper, [{"change": "C1", "decision": "accepted", "via": "chat"}], "Ada")
+                    self.assertEqual(main.read_bytes(), (source.replace(old, new) + "\n").replace("\n", nl).encode())
+                    self.assertEqual(decide.check(paper), {"pending": [], "problems": []})
+
+    def test_deleting_punctuation_can_extend_a_command_separator_over_a_printed_space(self):
+        # TeX already skips the gap before the comma. Only the space
+        # following it prints, and that space must survive the edit.
+        gaps = [" ", "  \t ", "\n", "\t\n  ", "% note\n", " % first\n  % second\n\t"]
+        for nl in ("\n", "\r\n"):
+            for i, gap in enumerate(gaps):
+                with self.subTest(nl=nl, gap=gap):
+                    paper = paper_copy(self.tmp / f"gap-{len(nl)}-{i}")
+                    left = "Use \\TeX" + gap
+                    (paper / "main.tex").write_bytes((left + ", here.\n").replace("\n", nl).encode())
+                    edit = {"file": "main.tex", "old": ",", "new": "", "why": "Remove comma."}
+                    self.refuse(paper, [edit], r"\{\}|(?i:brace|group|widen|include)")
+
+    def test_ignored_spaces_existing_options_and_math_spaces_remain_safe(self):
+        cases = [
+            (r"Use \TeX  ", "\t", "here."),
+            ("Use \\TeX% note\n ", "\t", "here."),
+            (r"\foo  ", "\t", "[note]"),
+            (r"\foo  ", "\t", "*"),
+            (r"$\alpha  ", ", ", "q$"),
+            ("$\\alpha% note\n  ", ", ", "q$"),
+            (r"Use \%  ", ",", " here."),
+        ]
+        for i, (left, old, right) in enumerate(cases):
+            with self.subTest(left=left, old=old, right=right):
+                paper = paper_copy(self.tmp / f"ignored-{i}")
+                main = paper / "main.tex"
+                main.write_bytes((left + old + right).encode())
+                apply.apply(paper, [{"file": "main.tex", "old": old, "new": "", "why": "Trim."}])
+                self.assertEqual(without_tags(tex.read_source(main), "new"), left + right)
+                self.assertEqual(decide.check(paper), {"pending": ["C1"], "problems": []})
 
 
 if __name__ == "__main__":

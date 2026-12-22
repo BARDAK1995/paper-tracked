@@ -15,7 +15,7 @@ Run every command below with Python 3.10 or newer. They are written with `python
 PT check --paper "P"
 ```
 
-When it reports problems, show them and stop. Otherwise keep its list of pending changes.
+Show any problem it reports, and keep its list of pending changes. A problem that says what Accept would do, and the advice after it, does not stop the request. Any other problem comes first. Make the repair that the message names only when the author agrees, and stop otherwise. Run `check` again after each repair, because one repair can free the changes after it. When a repair changed the source, do steps 4 and 5 before you go on.
 
 ## 2. Gather the decisions
 
@@ -34,17 +34,21 @@ drain writes every action of the author on the page into the record, and writes 
 - Decisions the author gives in chat. Set `via` to chat and quote the author's words in `note`.
 - The author's words that come with a decision go in `note`, or null.
 
-A decision that covers several changes at once, such as "accept all" or "reject everything in section 2", is confirmed first. Show the author the ids it covers, from the list of step 1, with the plain text of each change, and wait for the author's yes before you write them.
+A decision that covers several changes at once, such as "accept all" or "reject everything in section 2", is confirmed first. Show the author the ids it covers, from the list of step 1, with the old and the new LaTeX text of each change, and wait for the author's yes before you write them.
 
 When the page and the author give no decision, the page can still lack part of the record, because a Finalize request that stopped before step 5 leaves the page behind. So with the page tools, do steps 2 and 3 of step 11 of the round skill first, and steps 1 and 4 for each PDF in `pdfs` whose `on_disk` is true. Then say that no decision was given and stop. When the page was published in this step, say instead that the page was replaced by the new version, that the author should open it once so that it records any earlier notes and decisions as events, and that the next Finalize request reads them. Then stop. A decision file left from an earlier request holds decisions that are already applied.
 
 ## 3. Decide
+
+Leave out the Accept of each change that `check` named. When no decision is left, go to step 6.
 
 ```
 PT decide --paper "P" --decisions "W/decisions.json" --by "<author>"
 ```
 
 It writes nothing when it refuses. Show its message, correct the file with the author, and run it again.
+
+Then run `check` again. When it no longer names a pending change whose Accept you left out, write that Accept to a new decisions file and run `decide` again. Repeat this until `check` frees no more. Tell the author that the next round replaces the changes it still names.
 
 ## 4. Build the PDF and record the version
 

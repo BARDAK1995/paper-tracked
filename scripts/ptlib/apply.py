@@ -18,7 +18,7 @@ import re
 from pathlib import Path
 
 from . import UsageError
-from . import record, tex
+from . import accept, record, tex
 
 FIELDS = {"file", "old", "before", "after", "replaces", "new", "note", "why", "origin"}
 BLANK_LINE = re.compile(r"\n[ \t]*\r?\n")
@@ -54,14 +54,11 @@ def _source_path(paper: Path, name, where: str) -> tuple[Path, str]:
 
 def _lf_positions(text: str) -> tuple[str, list[int]]:
     """The text with CRLF line ends made LF, and for each of its positions the position in text."""
-    plain_lf, where = [], []
-    for i, c in enumerate(text):
-        if c == "\r" and text[i + 1:i + 2] == "\n":
-            continue
-        plain_lf.append(c)
-        where.append(i)
+    # A cut immediately before a normalized newline belongs before both
+    # bytes of the source CRLF. Never put just the CR inside a change.
+    where = [i for i, c in enumerate(text) if not (c == "\n" and i and text[i - 1] == "\r")]
     where.append(len(text))
-    return "".join(plain_lf), where
+    return text.replace("\r\n", "\n"), where
 
 
 def _lf(value):
@@ -112,6 +109,7 @@ def apply(paper: Path, edits: list[dict], commit: str | None = None) -> list[dic
     """Apply the edits, write one apply operation to the record, and return what was done."""
     record.paper_settings(paper)
     number = next_number(paper, tex.require_unique_ids(paper))
+    proposed = record.undecided(paper)
     texts: dict[str, tuple[Path, str]] = {}
     events, results = [], []
     for index, edit in enumerate(edits, 1):
@@ -129,10 +127,14 @@ def apply(paper: Path, edits: list[dict], commit: str | None = None) -> list[dic
 
         start, end = _span(text, edit, where, rel)
         folded = []
-        for tag in tex.find_tags(text):
+        tags = tex.find_tags(text)
+        for tag in tags:
             if tag.end <= start or tag.start >= end:
                 continue
             if start <= tag.start and tag.end <= end:
+                if tag.commented or tag.id not in proposed:
+                    raise UsageError(f"{where} cannot supersede {tag.id} without an active, undecided proposal.")
+                tex.require_proposal(tag, text, proposed[tag.id])
                 folded.append(tag)
             else:
                 raise UsageError(f"{where} gives a passage that cuts through the pending change {tag.id}. "
@@ -155,6 +157,8 @@ def apply(paper: Path, edits: list[dict], commit: str | None = None) -> list[dic
         number += 1
         command = f"\\chg{{{change}}}{{{old_text}}}{{{new}}}"
         text = text[:start] + command + text[end:]
+        tex.require_tags(text, [*(t for t in tags if t.end <= start), tex.Tag(change, old_text, new, 0, 0, False),
+                                *(t for t in tags if t.start >= end)], f"{where} in {rel}")
         texts[rel] = (path, text)
         line = text.count("\n", 0, start) + 1
         events.append({
@@ -173,6 +177,15 @@ def apply(paper: Path, edits: list[dict], commit: str | None = None) -> list[dic
         results.append({"edit": index, "change": change, "file": rel, "line": line,
                         "superseded": [tag.id for tag in folded]})
 
+    names, refused = {r["change"]: f"Edit {r['edit']}" for r in results}, []
+    for rel, (path, text) in texts.items():
+        standing, tags = tex.read_source(path), tex.find_tags(text)
+        known = accept.problems(standing, tex.find_tags(standing))
+        found = {ident: problem for ident, problem in accept.problems(text, tags).items() if ident not in known}
+        refused += accept.report(text, tags, found, rel, names)
+        refused += [accept.BESIDE] * bool(set(found) - set(names))
+    if refused:
+        raise UsageError("\n".join(refused))
     op = record.make_op(paper, "apply", "agent", events)
     for path, text in texts.values():
         tex.write_source(path, text)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.4 (2026-12-22)
+
+- Accept now leaves what the marked PDF shows. When Accept would lose a space or start a new paragraph, PaperTracked refuses the change before you see it, and Claude writes it in another form.
+- An open change from an older version can have the same problem. You can still reject it. To accept it, run a round, which writes it again, and decide it once more.
+- A `%` or a backslash in a change, or before it on the same line, could hide part of the change, and Accept or Reject could then delete words. PaperTracked now refuses such a change. It also refuses to decide a change whose marks in the source were edited by hand.
+- In files with Windows line ends, a new change no longer splits a line end.
+- A font or size command in the new text still runs on after Accept, unless it stands in braces together with its text.
+
 ## 0.1.3 (2026-12-20)
 
 The first public release. Versions 0.1.0 to 0.1.2 were private. This release is 0.1.2 with three fixes, a stronger mark on the passage of a note being written, and a revised README.

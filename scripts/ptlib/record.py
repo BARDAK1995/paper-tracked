@@ -187,6 +187,12 @@ def export(paper: Path) -> list[dict]:
     return rows
 
 
+def undecided(paper: Path) -> dict[str, dict]:
+    """The proposed event of each change that has no decision, by change id."""
+    return {row["key"].partition("/")[2]: row["proposed"] for row in export(paper)
+            if row["state"] == "undecided" and row["proposed"]}
+
+
 def consolidate(paper: Path, home: Path) -> dict:
     """Copy the paper's record files that are missing in <home>/record/<paper>/.
 

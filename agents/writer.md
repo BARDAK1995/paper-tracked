@@ -24,6 +24,7 @@ You answer one note of a paper's author by rewriting a passage of the paper's La
 
 - The new text holds no blank line, because a change stays inside one paragraph.
 - Its braces balance, and it holds no `\chg`, no `\begin` or `\end` of an environment, and no verbatim text.
+- Put a font or size command and its text in one pair of braces, as in `{\itshape word}`.
 - Follow the line breaks and spacing of the source around it.
 
 ## Before you return

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import UsageError
 
-TAG_START = re.compile(r"\\chg(?![A-Za-z@])\s*\{")
+TAG_START = re.compile(r"(?<!\\)(?:\\\\)*(?P<command>\\chg)(?![A-Za-z@])\s*\{")
 CHANGE_ID = re.compile(r"C([0-9]+)")
 
 
@@ -18,6 +18,19 @@ class Tag:
     start: int
     end: int
     commented: bool
+
+
+_LINE_END = re.compile(r"\r\n?|\n")
+
+
+def line_number(text: str, position: int) -> int:
+    """Count physical lines without changing source offsets, including a CR left before an old tag."""
+    return 1 + sum(1 for _ in _LINE_END.finditer(text, 0, position))
+
+
+def _after_comment(text: str, start: int) -> int:
+    end = _LINE_END.search(text, start)
+    return end.end() if end else len(text)
 
 
 def group_end(text: str, opening: int) -> int:
@@ -33,8 +46,7 @@ def group_end(text: str, opening: int) -> int:
             i += 2
             continue
         if c == "%":
-            newline = text.find("\n", i)
-            i = len(text) if newline < 0 else newline + 1
+            i = _after_comment(text, i)
             continue
         if c == "{":
             depth += 1
@@ -55,7 +67,7 @@ def balanced(text: str) -> bool:
 
 
 def in_comment(text: str, position: int) -> bool:
-    line_start = text.rfind("\n", 0, position) + 1
+    line_start = max(text.rfind("\n", 0, position), text.rfind("\r", 0, position)) + 1
     i = line_start
     while i < position:
         if text[i] == "\\":
@@ -83,8 +95,35 @@ def find_tags(text: str) -> list[Tag]:
                 i = end
         except (ValueError, IndexError):
             continue
-        tags.append(Tag(groups[0], groups[1], groups[2], match.start(), i, in_comment(text, match.start())))
+        tags.append(Tag(groups[0], groups[1], groups[2], match.start("command"), i, in_comment(text, match.start("command"))))
     return tags
+
+
+def require_tags(text: str, expected: list[Tag], where: str) -> None:
+    """The tags of a revised source must be exactly the expected ones, so a comment or an escape hides none."""
+    found, wanted = ([(t.id, t.old, t.new, t.commented) for t in tags] for tags in (find_tags(text), expected))
+    if found != wanted:
+        raise UsageError(f"{where} would hide or alter a change tag. Check for a % or a backslash "
+                         "at both ends of the passage and in the new text. A % earlier on the line, as in a URL or \\verb, hides the rest of the line. "
+                         "Then ask the author to start a new line after it, or reply.")
+
+
+def damaged(what: str) -> str:
+    """The way out for a tag that the reader cannot use as it was proposed."""
+    return (f"{what} Put the old text back by hand in place of the recorded \\chg command only, and keep every word after it. "
+            "Then record the rejection with decide. "
+            "If the author still wants the change, propose it again in a form that hides nothing. "
+            "If the tag is only a copy in a comment, delete the copy. A % in a URL hides the rest of its line, so start a new line after the URL.")
+
+
+def require_proposal(tag: Tag, source: str, proposal: dict | None) -> None:
+    """A tag must still be the command that the record says was proposed."""
+    if proposal is None:
+        raise UsageError(f"The record has no proposal for the tag {tag.id}. Put the text you want by hand in place of the tag, and keep every word after it.")
+    found, wanted = (t.replace("\r\n", "\n") for t in (source[tag.start:tag.end], proposal["after_tex"]))
+    if found != wanted:
+        raise UsageError(damaged(f"The tag {tag.id} differs from the recorded proposal. Recorded {wanted} and found {found} in the source. "
+                                 "To keep wording that you edited in it, restore the recorded tag and ask for that wording as a new change."))
 
 
 def change_number(change: str) -> int:
@@ -124,10 +163,7 @@ def strip_comments(text: str) -> str:
             i += 2
             continue
         if c == "%":
-            newline = text.find("\n", i)
-            if newline < 0:
-                break
-            i = newline + 1
+            i = _after_comment(text, i)
             continue
         out.append(c)
         i += 1
