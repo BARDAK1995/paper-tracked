@@ -36,7 +36,7 @@ import release  # noqa: E402
 SKILLS = {"setup", "round", "finalize"}
 COMMON = {"README.md", "LICENSE", *(f"skills/{name}/SKILL.md" for name in SKILLS)}
 ICONS = {"claude": ".claude-plugin/icon.png", "codex": "assets/icon.png"}
-ICON_SHA256 = "38fb0593a70bd66a96d4dfc04e2c8798d3403a1a59ceec14cb2538757ddc33c2"
+ICON_SHA256 = "0fccc2e86c0aa7dffc96450b4d4c01a8ffb69924b19b47feef8f3df897742d6b"
 PLUGINS = {
     "claude": COMMON | {".claude-plugin/plugin.json", "agents/writer.md", ICONS["claude"]},
     "codex": COMMON | {"plugin.json", ICONS["codex"]},
@@ -99,7 +99,7 @@ def check_plugin_assets(host, files):
     width, height = struct.unpack_from(">II", png, 16)
     if not (512 <= width == height <= 2048 and len(png) < 2_000_000):
         raise AssertionError(f"Icon size outside the shared bounds at {path}")
-    if width != 1254 or hashlib.sha256(png).hexdigest() != ICON_SHA256:
+    if width != 512 or hashlib.sha256(png).hexdigest() != ICON_SHA256:
         raise AssertionError(f"Unexpected icon bytes at {path}")
     if sum(len(data) for name, data in files.items() if name != path) > 500 * 1024:
         raise AssertionError(f"{host} nonimage content exceeds 500 KiB")
@@ -473,7 +473,7 @@ class ReleaseSafety(unittest.TestCase):
                 with self.assertRaisesRegex(AssertionError, "icon bytes"):
                     check_plugin_assets(host, {**files, path: shared[:-1] + bytes([shared[-1] ^ 1])})
                 with self.assertRaisesRegex(AssertionError, "Icon size"):
-                    check_plugin_assets(host, {**files, path: shared[:16] + struct.pack(">I", 512) + shared[20:]})
+                    check_plugin_assets(host, {**files, path: shared[:16] + struct.pack(">I", 511) + shared[20:]})
                 with self.assertRaisesRegex(AssertionError, "plugin files"):
                     check_plugin_assets(host, {**files, "extra.png": shared})
         files = file_map(ROOT / "plugins/codex")
