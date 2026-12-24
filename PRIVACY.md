@@ -24,7 +24,7 @@ Each saved action enters the paper’s record under its local desk id. Stopping 
 
 ## Hosted desk
 
-A session with artifact tools can publish a page in your claude.ai account with your permission. The page stores your notes, decisions, revision text and PDFs in the account’s artifact database and file store. The application records the page link and the account label you provide. The page reads your account id for export attribution and stores the id and details of your most recent export in the page database. Manage the page and its access in your account. Deleting the local copy of a paper does not delete the hosted page.
+A session with artifact tools can publish a page in your claude.ai account with your permission. The page stores your notes, decisions, replies, revision text and PDFs in the account’s artifact database and file store. The application records the page link and the account label you provide. The page reads your account id for export attribution and stores the id and details of your most recent export in the page database. Manage the page and its access in your account. Deleting the local copy of a paper does not delete the hosted page.
 
 The hosted page requests PDF.js when it opens and JSZip when you export. These requests go to cdnjs.cloudflare.com and include ordinary browser connection information. The page does not attach your manuscript or notes to the requests. The browser checks the scripts against fixed integrity hashes.
 
@@ -32,6 +32,6 @@ The hosted page requests PDF.js when it opens and JSZip when you export. These r
 
 **Send** passes a short request to the assistant session that listens to this desk. On a hosted page the request is stored as your comment on that page. On a local desk, an empty file at `.papertracked/work/sent` signals the request and stays there until a listener takes it. When no session listens, Send also copies the request to your clipboard. You choose whether to paste it into a chat. If you use an assistant, it can read the paper, notes and tool results in that session under its own permissions and service terms. A local desk does not make the assistant’s processing local.
 
-When you enable Git for rounds, the skills ask before contacting the upstream repository, committing files or pushing a commit. The selected files can include manuscript text, notes, style rules, settings, a hosted link, account labels, review history and PDFs already tracked by Git. Check the proposed files and destination before approving. Anyone with access to the repository may be able to read those files.
+PaperTracked and its skills run no Git commands. When you commit the paper folder yourself or ask your assistant for it, the files can include manuscript text, notes, style rules, settings, a hosted link, account labels and review history. Anyone with access to the repository may be able to read them.
 
 **Export desk data** prepares a ZIP containing the desk documents and the latest recorded PDF. A browser download request can be canceled or blocked. Check that the ZIP reached your device. The export identifies the desk. A hosted export can include an account id. A local export uses no account id. Review the file before sharing it.

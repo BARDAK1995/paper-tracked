@@ -403,23 +403,14 @@ class ReleaseSafety(unittest.TestCase):
                         self.assertIn("Before writing in Setup, Round or Finalize", text)
                         self.assertIn("round/SKILL.md", text)
 
-    def test_reviewed_git_protocol_and_test_prerequisites_are_distributed(self):
+    def test_skills_run_no_git_and_test_prerequisites_are_distributed(self):
         for host in PLUGINS:
-            text = (ROOT / f"plugins/{host}/skills/round/SKILL.md").read_text(encoding="utf-8")
-            steps = ("git remote get-url --push --all <remote>", "git fetch --no-tags --no-recurse-submodules <remote>",
-                     "git ls-remote --exit-code --refs <remote> <destination-ref>",
-                     "git rev-list --left-right --count HEAD...<tracking-ref>", "0 0", "git pull --ff-only",
-                     "## 10. Build, record and share", "PT version --paper", "**One commit when Git is enabled.**",
-                     "tracked.sty", ".papertracked/paper.json", ".papertracked/.gitignore", ".papertracked/style.md",
-                     "git --literal-pathspecs add --", "git commit", "**A separate push.**", "compare the desk again",
-                     "1 0", "git rev-list --parents <tracking-ref>..HEAD", "Ask for approval for this push alone.",
-                     "git push --no-follow-tags --recurse-submodules=no <remote> <approved-full-id>:<destination-ref>",
-                     "Verify the exact branch and revision")
-            position = 0
-            for step in steps:
-                self.assertGreaterEqual(text.find(step, position), position, (host, step))
-                position = text.index(step, position) + len(step)
-            self.assertNotRegex(text, r"git (?:push (?:--force|-f)\b|add (?:\.|-A\b|--all\b)|(?:reset|rebase|stash)\b)")
+            for skill in ("setup", "round", "finalize"):
+                text = (ROOT / f"plugins/{host}/skills/{skill}/SKILL.md").read_text(encoding="utf-8")
+                # The author commits and pushes. A skill neither names a Git command nor offers one.
+                self.assertNotRegex(text, r"\bgit [a-z-]")
+                self.assertNotRegex(text, r"--commit-rounds yes")
+            self.assertIn("run no Git commands", (ROOT / f"plugins/{host}/skills/round/SKILL.md").read_text(encoding="utf-8"))
         development = (ROOT / "README.md").read_text(encoding="utf-8").split("## Development\n", 1)[1]
         for name in ("latexmk", "pdflatex", "xelatex", "latex", "dvipdfmx", "bibtex", "lualatex", "biber",
                      "pdftotext", "pdftoppm", "pdfinfo", "git", "node", "Bash", "Chromium"):

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "paper-tracked",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Annotate a LaTeX PDF on your computer, revise from notes and accept or reject tracked changes. Requires the PaperTracked command and TeX.",
   "author": {
     "name": "Mert Senkardesler"

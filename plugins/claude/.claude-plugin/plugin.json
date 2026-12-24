@@ -2,8 +2,8 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "paper-tracked",
   "displayName": "PaperTracked",
-  "version": "0.2.1",
-  "description": "Agentic workflows of publishing, refinement and version control for LaTeX papers. Annotate the PDF, review tracked edits and keep every decision in the paper. Requires the separately installed PaperTracked command and TeX. The hosted desk needs artifact tools.",
+  "version": "0.2.2",
+  "description": "Write notes on the PDF of your LaTeX paper. Claude answers each one with a tracked change or a reply, and you accept or reject every change. Works in Claude Code only. Requires the separately installed papertracked command and TeX. The hosted desk needs artifact tools.",
   "author": {
     "name": "Mert Senkardesler"
   },

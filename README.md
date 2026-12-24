@@ -79,11 +79,9 @@ Both plugins check for pending decisions before drafting new edits. If you chang
 
 Work on one computer at a time, and let your files finish syncing before you switch. PaperTracked does not combine work done on two computers at once. `papertracked check` reports an older copy of a source file that has come back, and the round can then propose the other edits as tracked changes.
 
-Before you leave a computer, finish the round, let the assistant commit and push, and check that the push arrived. On the other computer, pull before you open the desk. Git does not carry the PDFs. Copy the folder `.papertracked/pdfs/` as well, or build the paper there and record a new version, which you can then read.
+Before you leave a computer, finish the round and commit and push the paper, or ask your assistant to do it. Check that the push arrived. On the other computer, pull before you open the desk. Git does not carry the PDFs. Copy the folder `.papertracked/pdfs/` as well, or build the paper there and record a new version, which you can then read.
 
-The plugins run the build command you approve. If you enable Git for a paper, start with a clean checkout and a configured upstream branch. With permission the plugin fetches the latest branch before Setup, Round or Finalize. It stops when the upstream is ahead. On a clean branch that is only behind, you can approve `git pull --ff-only` and restart.
-
-After a successful build the plugin records the version, then asks before one `git commit` of the sources and record together. The initial commit includes `tracked.sty` beside the main file, the settings, the ignore rules, the generated style file and the record. The built manuscript PDF goes into the commit only if Git already tracks it. The plugin asks separately before `git push`.
+The plugins run the build command you approve. They run no Git commands. When your paper is in a Git repository, commit the changed sources, `tracked.sty` and the changed files under `.papertracked/` together after a round. You can ask your assistant for the commit and the push at any time. The ignore rules leave out the PDFs, the work files and the staged page.
 
 If both computers used the same ID or settled a change differently, keep both histories. Run `papertracked repair --paper ./paper` for a read-only list of competing entries and tags. [Preview the repair](docs/record-format.md#repairing-a-collision) and review every affected passage before approving any changes.
 
@@ -105,7 +103,7 @@ On the hosted desk you read the compiled PDF and annotate it on a page in claude
 
 *A round on a 21-page paper. Three notes go in on the page, and Send copies the request. The round runs in Claude Code, which the recording leaves out. Version 2 comes back with four tracked changes.*
 
-1. In the folder of a LaTeX paper, ask Claude to set up PaperTracked. Choose a short name, build command and desk, and say whether to use Git. For this workflow choose the hosted page. Setup makes `.papertracked/`, copies `tracked.sty` beside the main file and adds `\usepackage{tracked}` before `\begin{document}`. It then builds the paper and asks before publishing the page.
+1. In the folder of a LaTeX paper, ask Claude to set up PaperTracked. Choose a short name, build command and desk. For this workflow choose the hosted page. Setup makes `.papertracked/`, copies `tracked.sty` beside the main file and adds `\usepackage{tracked}` before `\begin{document}`. It then builds the paper and asks before publishing the page.
 2. On the page, select text in the PDF and press Annotate. Write the note and press Enter or Save note. Shift+Enter starts a new line.
 3. Press Send at the upper right of the page. The request goes to the Claude Code session that listens to this page. The page asks for your permission the first time. A page cannot start a session, so Send copies the request for you to paste when none is listening. Claude answers each note with a tracked change or a reply, builds the next PDF and puts it on the page.
 4. On the Changes tab of the page, press Accept or Reject for each change. Pointing at a change's tag in the PDF shows an Accept button beside it, and one click accepts the change. Then press Send again, and its request asks Claude to finalize.

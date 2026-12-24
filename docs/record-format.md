@@ -6,7 +6,7 @@ This document and [the schema](../src/papertracked/schema/record.schema.json) ar
 
 The record of a paper lives in the paper, in the folder `.papertracked/`.
 
-- `.papertracked/paper.json` holds `record_format`, the short paper name in `paper`, the main file in `main` and the author’s build command in `build`. The flag `commit_rounds` asks the skills to offer a Git commit for setup, a round or Finalize. It grants no permission by itself.
+- `.papertracked/paper.json` holds `record_format`, the short paper name in `paper`, the main file in `main` and the author’s build command in `build`. The flag `commit_rounds` comes from earlier releases. The skills no longer read it.
 - The paper’s `desk` object has either `{"kind":"hosted"}` or `{"kind":"local","id":"..."}`. A local id is 32 random hexadecimal characters. The access link is temporary and stays out of the record. A local desk cannot have a hosted `page` event. The application checks the paper’s desk independently of the caller named by `--host`. Changing hosts preserves the desk. This release has no desk transfer.
 - `.papertracked/record/` holds one file per operation. An operation is one run of a command that writes to the record, such as applying the changes of a round or recording a built PDF.
 
@@ -14,7 +14,7 @@ Before rebuilding an older paper, run `papertracked prepare --paper ./paper`. Th
 
 Each verified PDF belongs to the paper. Both desks use `.papertracked/pdfs/<sha256>.pdf`. Two versions with the same digest can share one file. The rule `/pdfs/` in `.papertracked/.gitignore` excludes this folder from new Git additions. During preparation the application checks the stored files, older local copies in `.papertracked/desk/pdfs/` and the PDF beside the main file. It reports versions whose exact bytes are missing. Restore them from a matching backup. A new build cannot replace a different historical digest. Keep the PDF folder in your backups. Neither a Git clone nor record consolidation supplies these files.
 
-The application never runs Git. When the paper uses Git for rounds, the skills ask before fetching and stop if the upstream has advanced. A fast-forward requires its own permission. After a successful build the skill passes the actual exit status to `papertracked version`. It then offers one commit containing the reviewed sources, setup files and operation files together. The built manuscript PDF is included only if Git already tracks it. A push needs a separate decision. If a commit or push fails, the version remains in the record. Resume at the failed step after checking the saved files.
+The application and the skills never run Git. After a successful build the skill passes the actual exit status to `papertracked version`. The changed sources, setup files and operation files belong together in one commit, which the author makes or asks for.
 
 ## Files
 
@@ -154,7 +154,7 @@ The header holds the fields of the table below.
 | `desk` | The desk id, from `meta/paper`. |
 | `account` | The id of the account that exported, or null for a local desk or when the hosted page cannot identify the account. |
 | `taken_at` | The time of the export, ISO 8601 in UTC. |
-| `page_code` | The release of the page file, such as `papertracked 0.2.1`. |
+| `page_code` | The release of the page file, such as `papertracked 0.2.2`. |
 | `counts` | The number of documents of each collection. |
 | `total` | The number of document lines. |
 | `inflight` | The ids of the page's events, each as `events/<id>`, in the order of the ids. |

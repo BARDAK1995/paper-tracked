@@ -1,43 +1,53 @@
 # PaperTracked for Claude Code
 
-This plugin is for Claude Code only. Annotate a compiled LaTeX paper on a local or hosted PDF desk. Ask Claude to answer each note with a tracked change or a reply. Review the old and new wording together. Accepting keeps the new text. Rejecting keeps the old text. PaperTracked records your notes, revisions and decisions in the paper folder.
+This plugin works in Claude Code only. It does not work in the Claude chat apps, because it needs the files on your computer. You mark a sentence in the PDF of your LaTeX paper and write a note. Claude answers each note with a tracked change or a reply. The next PDF shows the old and new wording together. Accepting keeps the new text. Rejecting keeps the old text. PaperTracked records your notes, revisions and decisions in the paper folder.
 
 ## Before setup
 
-Install the [PaperTracked application](https://pypi.org/project/papertracked/) with Python 3.10 or newer. We recommend [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html) to give the command its own environment.
-
-```
-pipx install papertracked
-```
+The plugin contains instructions only. It works with the `papertracked` command, which you install yourself. The [PaperTracked page on PyPI](https://pypi.org/project/papertracked/) has the install instructions. You need Python 3.10 or newer, TeX and the build tools of your paper. The plugin never installs anything.
 
 Open a new terminal and run
 
 ```
-papertracked --version
 papertracked --require-api 2 --host claude info
 ```
 
-Check that the command prints the installed version and reports API version 2. If the terminal cannot find `papertracked`, check the pipx instructions for adding its commands to PATH. Restart Claude Code after changing PATH. You also need TeX and the build tools for your paper.
+It prints the installed version and API version 2. The plugin runs the same check first and stops before it touches a paper when the command is missing or does not fit.
 
-In the terminal, add the marketplace and install the plugin for Claude Code.
+For a new paper, choose a local desk or a hosted desk. A desk is the page where you read the PDF and write notes. The local desk runs on your computer and needs no account. The hosted desk is a private page in your own claude.ai account and needs a session with artifact tools. A paper keeps its desk when you change sessions.
 
-```
-claude plugin marketplace add BARDAK1995/paper-tracked
-claude plugin install paper-tracked@paper-tracked
-```
+## What the plugin runs, stores and sends
 
-For a new paper, choose the local desk or use a Claude Code session with artifact tools for a hosted desk. Without those tools, setup offers the local desk. It runs on this computer and includes its viewer. Open it with `papertracked desk --paper ./paper`. Keep its link private and choose **Stop desk** when finished.
+The skills start only when you ask for setup, a round or Finalize, or when you press **Send** on a desk that you asked Claude to listen to.
 
-With your permission, hosted setup publishes a page and stores your PDFs in your signed-in account. The page loads PDF.js and JSZip from cdnjs with integrity checks. If you defer publication, ask for setup again with artifact tools. You can also supply a [notes file](https://github.com/BARDAK1995/paper-tracked#give-a-round-a-notes-file). The paper keeps its original desk when you change sessions.
+| What | When | Where it goes |
+| --- | --- | --- |
+| The `papertracked` command | In every request | It reads and writes files in the paper folder. |
+| The build command of your paper, such as `latexmk` | At setup and after changes. It asks before the first run in a session. | It runs on your computer. |
+| A copy of the record | Only when you ask for it | It goes to a folder in your home folder, `~/papertracked` unless you change it. |
+| Listening for **Send** | Only after you say yes | On a local desk, a small `papertracked wait` command keeps running until you press Send. It starts again after each request until you say stop or close the session. |
+| A hosted desk | Only with your permission | Your notes, decisions, replies, revision text and PDFs are stored in your own claude.ai account, with your account id for exports. **Send** posts a short request there as your comment. |
+| **Export desk data** | Only when you press it | Your browser saves a ZIP with the notes, decisions and newest PDF. |
+| PDF.js and JSZip | Only on a hosted desk | The page loads them from cdnjs, a library host that Claude artifacts allow, at fixed versions with integrity checks. The host sees ordinary connection data and no text of your paper. |
 
-The skills run your paper’s build command with your permission. If you enable Git for rounds, they check the upstream branch before changing the paper. They ask before fetching, before a fast-forward with `git pull --ff-only`, before saving the sources and record together with `git commit` and before sharing that commit with `git push`. You can review the files and destination at each step. An incoming change stops the round.
+The record holds passages of your paper, your notes and decisions, and the author name you supply. It stays in the paper folder until you remove it, and only the ways in the table take it elsewhere. The plugin runs no Git commands. You can ask Claude for a commit whenever you want one. The author of PaperTracked receives no data. [PRIVACY.md](https://github.com/BARDAK1995/paper-tracked/blob/main/PRIVACY.md) has the details.
 
 ## Try it
+
+To test the desk with sample data, without TeX, an account or a paper of your own, run `papertracked example` in an empty folder. It makes a one-page sample with two tracked changes and prints a private link. Open the link in your browser.
+
+For your own paper, ask Claude
 
 - Set up PaperTracked for my paper in ./paper.
 - Run the PaperTracked round on my notes for the paper heat.
 - Finalize my PaperTracked decisions for the paper heat.
 
-Use your own short paper name in place of `heat`. Press **Send** on the desk to start the next request in the Claude Code session that listens to it. When none is listening, Send copies the request for you to paste. The plugin applies your choices when you ask it to finalize or before it drafts edits in your next round. A later edit, withdrawal or changed decision can require your review. The plugin shows what was already applied and asks how to proceed.
+Use your own short paper name in place of `heat`. **Send** on the desk starts the second or third request in the session that listens to it. When none is listening, Send copies the request for you to paste. When you change a note or a decision after it was used, the plugin shows what was already applied and asks how to proceed.
 
-[Instructions](https://github.com/BARDAK1995/paper-tracked#readme) · [Privacy](https://github.com/BARDAK1995/paper-tracked/blob/main/PRIVACY.md) · [Support](https://github.com/BARDAK1995/paper-tracked/issues)
+## If something does not work
+
+- **The command is not found.** Check that `papertracked` runs in a new terminal, and restart Claude Code after a change of PATH.
+- **The build fails.** The version is not recorded. The tracked changes stay in the source with both wordings, and the round shows the error of your build.
+- **A round stops with a problem.** Run `papertracked check --paper ./paper`. It names what does not fit between the paper and its record.
+- **A security problem.** Open an [issue](https://github.com/BARDAK1995/paper-tracked/issues) that says you found one, without the details, and the author contacts you.
+- **Anything else.** Write to the [issue tracker](https://github.com/BARDAK1995/paper-tracked/issues). The [full instructions](https://github.com/BARDAK1995/paper-tracked#readme) cover every step.

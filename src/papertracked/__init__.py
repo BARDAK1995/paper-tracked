@@ -6,7 +6,7 @@ import stat
 import tempfile
 from pathlib import Path
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 API_VERSION = 2
 PACKAGE_ROOT = Path(__file__).resolve().parent
 

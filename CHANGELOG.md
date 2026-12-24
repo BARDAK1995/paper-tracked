@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 (2026-12-24)
+
+- The plugins run no Git commands any more. You commit and push your paper yourself, or ask your assistant for it. The setting `commit_rounds` of an older paper has no effect in the skills.
+- The skills show the build command and ask before its first run in a session, ask before they listen for **Send**, and read the staged page before they publish it. On a hosted page they act only on the requests of the Send button that come from the signed-in author.
+- The README of the Claude Code plugin lists what the plugin runs, stores and sends. The code of the application is the same as in 0.2.1.
+
 ## 0.2.1 (2026-12-24)
 
 - The PyPI page shows three recordings of the desk. It and the README explain several steps more plainly. The code is the same as in 0.2.0.

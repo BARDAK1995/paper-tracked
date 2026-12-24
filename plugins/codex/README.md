@@ -21,7 +21,7 @@ Check that the command prints the installed version and reports API version 2. I
 
 Setup offers the local desk. An existing paper keeps its desk. If the paper uses a hosted page, you need a session with the right tools and access to that page to read or update it. A paper with a deferred page can use a [notes file](https://github.com/BARDAK1995/paper-tracked#give-a-round-a-notes-file) until the author asks to publish the page.
 
-The skills run your paper’s build command with your permission. If you enable Git for rounds, they check the upstream branch before changing the paper. They ask before fetching, before a fast-forward with `git pull --ff-only`, before saving the sources and record together with `git commit` and before sharing that commit with `git push`. You can review the files and destination at each step. An incoming change stops the round.
+The skills run your paper’s build command with your permission. They run no Git commands. When your paper is in a Git repository, you can ask Codex for a commit after a round.
 
 ## Try it
 
