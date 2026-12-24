@@ -9,16 +9,15 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCRIPTS = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from ptlib import UsageError, plugin_version  # noqa: E402
-from ptlib import record  # noqa: E402
+from helpers import run_pt  # noqa: E402
+from papertracked import UsageError, __version__, record  # noqa: E402
 
 
-def make_paper(folder: Path, name: str = "heat", form=1) -> Path:
+def make_paper(folder: Path, name: str = "heat", form=2) -> Path:
     (folder / ".papertracked").mkdir(parents=True)
-    settings = {"record_format": form, "paper": name, "main": "main.tex", "build": "latexmk -pdf"}
+    settings = {"record_format": form, "desk": {"kind": "hosted"}, "paper": name, "main": "main.tex", "build": "latexmk -pdf"}
     (folder / ".papertracked" / "paper.json").write_text(json.dumps(settings), encoding="utf-8")
     return folder
 
@@ -61,6 +60,17 @@ class Case(unittest.TestCase):
 
 
 class WriteOp(Case):
+    def test_failed_creation_preserves_an_unrelated_preexisting_temporary_file(self):
+        final, content = record.make_op(self.paper, "apply", "agent", [proposed(1)])
+        final.parent.mkdir(parents=True)
+        prior = final.with_name(f".{final.stem}.tmp")
+        prior.write_bytes(b"another writer owns this file")
+        with self.assertRaises(FileExistsError):
+            record.save_op(final, content)
+        self.assertEqual(prior.read_bytes(), b"another writer owns this file")
+        self.assertFalse(final.exists())
+        self.assertEqual(record.read_events(self.paper), [])
+
     def test_one_file_with_the_common_fields_and_lf_line_ends(self):
         path = record.write_op(self.paper, "round", "agent", [noted(1), proposed(1, 1)])
         self.assertRegex(path.name, record.OP_FILE)
@@ -70,7 +80,7 @@ class WriteOp(Case):
         for event in events:
             self.assertEqual(event["op"], path.stem)
             self.assertEqual(event["by"], "agent")
-            self.assertEqual(event["tool"], plugin_version())
+            self.assertEqual(event["tool"], __version__)
             datetime.fromisoformat(event["date"])
 
     def test_page_event_has_the_id_page(self):
@@ -103,7 +113,18 @@ class ReadOrder(Case):
         record.write_op(self.paper, "finalize", "Ada", [decided(1, "rejected", text="old words")], now=at(10))
         ops = [e["op"] for e in record.read_events(self.paper)]
         self.assertTrue(ops[0].startswith("finalize-20261217T101000"))
+        self.assertTrue(ops[1].startswith("finalize-20261217T103000"))
+        self.assertEqual([e["decision"] for e in record.read_events(self.paper)], ["rejected", "accepted"])
+        with self.assertRaises(UsageError) as ctx:
+            record.latest(record.read_events(self.paper))
+        for ident in ["C1", *ops]:
+            self.assertIn(ident, str(ctx.exception))
+
+    def test_an_explicit_correction_may_reverse_the_earlier_choice(self):
+        first = record.write_op(self.paper, "finalize", "Ada", [decided(1, "rejected", text="old words")], now=at(10))
+        record.write_op(self.paper, "finalize", "Ada", [dict(decided(1, "accepted"), corrects=first.stem)], now=at(30))
         self.assertEqual(record.latest(record.read_events(self.paper))[("heat/C1", "decided")]["decision"], "accepted")
+        self.assertEqual([e["decision"] for e in record.raw_events(self.paper)], ["rejected", "accepted"])
 
     def test_a_later_line_of_one_file_wins(self):
         record.write_op(self.paper, "round", "agent", [proposed(1, after="first"), proposed(1, after="second")])
@@ -143,8 +164,8 @@ class ReadOrder(Case):
             record.read_events(self.paper)
 
     def test_a_newer_record_format_is_refused(self):
-        newer = make_paper(self.tmp / "newer", form=2)
-        with self.assertRaisesRegex(UsageError, "Update the plugin"):
+        newer = make_paper(self.tmp / "newer", form=3)
+        with self.assertRaisesRegex(UsageError, r"record_format 3\..*Update PaperTracked\."):
             record.read_events(newer)
 
     def test_a_folder_without_settings_is_refused(self):
@@ -183,8 +204,7 @@ class TwoClones(Case):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def export_bytes(self, paper: Path) -> bytes:
-        result = subprocess.run([sys.executable, str(SCRIPTS / "pt.py"), "export", "--paper", str(paper)],
-                                capture_output=True)
+        result = run_pt("export", "--paper", str(paper), binary=True)
         self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
         return result.stdout
 

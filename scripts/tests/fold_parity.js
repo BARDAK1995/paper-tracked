@@ -1,5 +1,5 @@
-// Runs the page's author fold (page/desk.html, between its "author fold" markers) on the events of a JSON file and
-// prints {notes, decisions} in the form of ptlib.page.view. Used by test_events.py.
+// Run the author fold in each rendered page on the events of a JSON file.
+// Print {notes, decisions} in the form of papertracked.page.view. Used by test_events.py.
 const fs = require("fs");
 const [page, file] = process.argv.slice(2);
 const html = fs.readFileSync(page, "utf8");

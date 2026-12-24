@@ -22,7 +22,7 @@ graders:
     type: tool_used
     tool: Skill
     input_match: '"skill"\s*:\s*"(?:[\w-]+:)?finalize"'
-  - name: the decisions are applied by pt.py
+  - name: the decisions are applied by papertracked
     type: tool_used
     tool: Bash
     input_match: '\bdecide\s+--paper'

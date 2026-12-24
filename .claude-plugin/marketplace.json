@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "paper-tracked",
-      "source": "./",
+      "source": "./plugins/claude",
       "description": "Agentic workflows of publishing, refinement and version control, with a record of every note, change and decision."
     }
   ]

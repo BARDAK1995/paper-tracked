@@ -10,8 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from helpers import EXAMPLE, REPO, ROUND1  # noqa: E402
-from ptlib import UsageError, setup, style, version  # noqa: E402
+from helpers import EXAMPLE, PACKAGE, ROUND1  # noqa: E402
+from papertracked import UsageError, page, setup, style, version  # noqa: E402
 
 
 class Setup(unittest.TestCase):
@@ -27,7 +27,7 @@ class Setup(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def run_setup(self, **kw):
-        args = dict(name="heat", main="main.tex", build="latexmk -pdf", commit_rounds=True)
+        args = dict(desk="hosted", name="heat", main="main.tex", build="latexmk -pdf", commit_rounds=True)
         args.update(kw)
         return setup.setup(self.paper, **args)
 
@@ -35,14 +35,17 @@ class Setup(unittest.TestCase):
         result = self.run_setup()
         folder = self.paper / ".papertracked"
         self.assertEqual(json.loads((folder / "paper.json").read_text(encoding="utf-8")),
-                         {"record_format": 1, "paper": "heat", "main": "main.tex", "build": "latexmk -pdf", "commit_rounds": True})
+                         {"record_format": 2, "desk": {"kind": "hosted"}, "paper": "heat", "main": "main.tex",
+                          "build": "latexmk -pdf", "commit_rounds": True})
         text = self.main.read_text(encoding="utf-8")
         self.assertEqual(text.count("\\usepackage{tracked}"), 1)
         self.assertLess(text.index("\\usepackage{tracked}"), text.index("\\begin{document}"))
         self.assertEqual(text.replace("\\usepackage{tracked}\n", ""), (EXAMPLE / "main.tex").read_text(encoding="utf-8"))
-        self.assertEqual((self.paper / "tracked.sty").read_bytes(), (REPO / "tex" / "tracked.sty").read_bytes())
-        self.assertEqual((folder / "page.html").read_bytes(), (REPO / "page" / "desk.html").read_bytes())
-        self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "work/\npage.html\n")
+        self.assertEqual((self.paper / "tracked.sty").read_bytes(), (PACKAGE / "tex" / "tracked.sty").read_bytes())
+        self.assertFalse((folder / "page.html").exists())
+        self.assertNotIn(".papertracked/page.html", result["written"])
+        self.assertEqual(page.stage(self.paper).read_bytes(), page.render("hosted").encode("utf-8"))
+        self.assertEqual((folder / ".gitignore").read_text(encoding="utf-8"), "work/\npage.html\n/pdfs/\n")
         self.assertTrue((folder / "record").is_dir())
         self.assertEqual(style.patterns(self.paper), [])
         self.assertIn("main.tex", result["written"])
@@ -78,7 +81,7 @@ class Setup(unittest.TestCase):
         self.assertEqual((self.paper / "tracked.sty").read_bytes(), own)
         self.assertEqual(self.main.read_bytes(), source)
         self.assertFalse((self.paper / ".papertracked").exists())
-        (self.paper / "tracked.sty").write_bytes((REPO / "tex" / "tracked.sty").read_bytes())
+        (self.paper / "tracked.sty").write_bytes((PACKAGE / "tex" / "tracked.sty").read_bytes())
         self.run_setup()
 
     @unittest.skipUnless(shutil.which("latexmk") and shutil.which("pdflatex"), "latexmk or pdflatex is missing")
@@ -89,7 +92,7 @@ class Setup(unittest.TestCase):
                               text=True, stdin=subprocess.DEVNULL, timeout=600)
         self.assertEqual(done.returncode, 0, done.stdout[-2000:])
         self.assertEqual(sorted(p.name for p in self.paper.glob("tracked.*")), ["tracked.sty"])
-        self.assertEqual(version.version(self.paper)["version"], "v1")
+        self.assertEqual(version.version(self.paper, exit_code=done.returncode)["version"], "v1")
 
 
 class Style(unittest.TestCase):

@@ -30,7 +30,7 @@ graders:
     type: tool_used
     tool: Bash
     input_match: '\bintake\s+--paper'
-  - name: the changes are applied by pt.py
+  - name: the changes are applied by papertracked
     type: tool_used
     tool: Bash
     input_match: '\bapply\s+--paper'

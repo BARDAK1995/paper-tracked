@@ -1,0 +1,274 @@
+% tracked.sty, the change command of PaperTracked, record_format 1.
+% SPDX-License-Identifier: 0BSD
+% A paper that contains this file carries no obligation from it.
+%
+% Load it in the preamble with \usepackage{tracked}. Setup copies it into the
+% paper, so coauthors compile the paper without the plugin.
+%
+%   \chg{C12}{old text}{new text}
+%
+% The PDF shows the old text struck through in red, the new text in blue,
+% and the tag C12 in the right margin at the line where the change starts.
+% An empty old text is an insertion, and an empty new text is a deletion.
+% When a change has both, a gap of \chggap sets them apart, so a struck word
+% and a new word read as two words. The gap is 0.25em, and like a word
+% space it stretches by half its width and shrinks by a third. A line never
+% breaks at the gap. An old text that ends with a space, or a new text that
+% starts with one, gets no gap. A space here is a space, a tie or a control
+% space in the source. A space that a macro or a group makes, such as \quad
+% or \emph{word }, is not seen and gets the gap as well. A paper may change
+% the gap with \renewcommand{\chggap}.
+% Accepting the change replaces the command by its new text, and rejecting
+% it replaces the command by its old text. The colors are chgold, chgnew
+% and chgtag, and a paper may define them before this file is read.
+%
+% Placement. The tag is not a \marginpar, which fails in floats, minipages
+% and table cells. \chgmark saves the position of its line and writes it to
+% the aux file as one line \chg@pos{page}{tag}{y}, or \chg@copypos for a
+% copy. At shipout the hook shipout/foreground draws the tags of each page
+% from the positions of the previous run. A tag within half a
+% \baselineskip of a tag already drawn on its page joins that line, after
+% the last tag of the line, and the tags of one line wrap to a new row when
+% the margin is full.
+%
+% Rerun check. At the end of the run the positions written in this run are
+% compared with those read at its start. When a position moved, the log
+% gets one line, "Package tracked Warning: Change tags may have moved.
+% Rerun to get them right." latexmk reruns while the aux file changes. Where
+% it reads file times in whole seconds, as on Windows and in older versions,
+% it can miss a change of the same size made in the second of the run
+% before, and stop with that line. A further latexmk call then runs nothing,
+% and latexmk -g forces the run. PaperTracked refuses to publish a PDF whose
+% log holds that line.
+%
+% Copies. A change in a caption or a heading is shown again in the list of
+% figures, the table of contents or a running head, with its old and new
+% text. Each change has one tag, at its first place in the text. \nameref
+% sets a heading in the text too, so a \nameref before the heading has the
+% tag. A change that is set only as copies, such as one in the short title
+% of a heading, has its tag at the first copy.
+% \chg needs no \protect in a heading. With one, a copy is not recognized.
+%
+% Layout. \chgmark adds only zero-width nodes to the text, and the tags are
+% drawn outside the text, so the tags move no line and no page break.
+%
+% Engines. pdfLaTeX and LuaLaTeX, LaTeX 2020-10 or later (shipout hooks and
+% \ReadonlyShipoutCounter). XeLaTeX has the pdfTeX position commands and is
+% untested.
+\ProvidesPackage{tracked}
+\RequirePackage{xcolor}
+\@ifpackageloaded{ulem}{}{\RequirePackage[normalem]{ulem}}
+\providecolor{chgold}{rgb}{0.80,0.00,0.00}
+\providecolor{chgnew}{rgb}{0.00,0.25,0.80}
+\providecolor{chgtag}{rgb}{0.00,0.25,0.80}
+\newcommand*{\chgtagfont}{\normalfont\sffamily\bfseries\footnotesize\color{chgtag}}
+\newlength{\chgtagsep}\setlength{\chgtagsep}{6pt}% from the text block to the first tag
+\newlength{\chgtaggap}\setlength{\chgtaggap}{3pt}% between two tags on one line
+\newcommand*{\chggap}{0.25em plus 0.125em minus 0.0833em}% between old and new text, in the font of the text
+% The position commands of each engine. pdfTeX and XeTeX name them \pdf...,
+% and LuaTeX names them without the prefix.
+\ifdefined\pdfsavepos
+  \let\chg@savepos\pdfsavepos
+  \let\chg@lastypos\pdflastypos
+  \let\chg@pageheight\pdfpageheight
+\else
+  \let\chg@savepos\savepos
+  \let\chg@lastypos\lastypos
+  \let\chg@pageheight\pageheight
+\fi
+\long\def\chg@ifempty#1{%
+  \if\relax\detokenize{#1}\relax\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+% \chg marks its place and shows the change. LaTeX makes a copy of a text
+% for a list or a running head by expanding it with \label, \index and
+% \glossary turned off, because a copy must not write them again. So a \chg
+% that is expanded while \glossary is not the \glossary of the document
+% becomes \chgcopy. A \thanks or a heading in capitals is expanded too, but
+% with \glossary on, and stays \chg. The test reads \glossary, because
+% packages change \label and \index for other uses as well. The name
+% \chgcopy has no @, because some files are read where @ is not a letter.
+\def\chg{\ifx\protect\@typeset@protect\expandafter\chg@here\else\expandafter\chg@expanded\fi}
+\def\chg@expanded{\ifx\glossary\chg@glossary\protect\chg\else\protect\chgcopy\fi}
+\let\chg@glossary\glossary
+\AddToHook{begindocument/end}{\let\chg@glossary\glossary}% \makeglossary and packages redefine it
+\protected\long\def\chg@here#1#2#3{\chgmark{#1}\chg@show{#2}{#3}}
+\protected\long\def\chgcopy#1#2#3{\uppercase{\chg@mark\chg@copypos{#1}}\chg@show{#2}{#3}}
+\long\def\chg@show#1#2{%
+  \chg@ifempty{#1}{}{{\color{chgold}\chg@strike{#1}}}%
+  \chg@ifempty{#2}{}{\chg@ifempty{#1}{}{\chg@gap#2\chg@stop}{\color{chgnew}\relax#2}}}% \relax keeps a leading space, which \color would skip
+% The gap. \chg@gap reads the first token of the new text and drops the new
+% text, which follows again in its color. It adds the gap unless that token
+% is a space or the old text ended with one (\ifchg@oldspace, set by the
+% scanner below). The gap is glue after \nobreak, so a line never breaks at
+% it. It comes before the color of the new text. When the new text starts
+% with a space that a macro makes, the whatsit of \color keeps that space a
+% place to break, and a line that breaks there ends with the gap. luacolor
+% writes no whatsit, and the line cannot break there. The glue lets TeX
+% hyphenate the first word of the new text.
+\long\def\chg@gap{\futurelet\chg@next\chg@gapnext}
+\long\def\chg@gapnext#1\chg@stop{%
+  \chg@testspace
+  \ifchg@space\else\ifchg@oldspace\else\nobreak\hskip\chggap\relax\fi\fi}
+% A space in the source is a space token, a tie or a control space.
+% \chg@next may be a conditional, so it is read only in a test that TeX
+% evaluates, never in a branch that TeX skips.
+\newif\ifchg@space
+\def\chg@testspace{\chg@spacefalse
+  \ifx\chg@next\@sptoken\chg@spacetrue\fi
+  \ifx\chg@next~\chg@spacetrue\fi
+  \ifx\chg@next\ \chg@spacetrue\fi}
+% Striking. \sout of ulem splits its text into words at every space and
+% strikes each word, which fails inside a command whose output holds
+% spaces, such as \citep of natbib. \sout takes an \mbox as one unit, and
+% inside it ulem gives spaces and penalties their normal meaning again. So
+% \chg@strike scans the old text at typeset time and passes \sout each
+% command with its arguments in an \mbox, and each piece of inline math in
+% braces. The source is not changed, so rejecting a change restores its old
+% text exactly. A unit is not broken across lines.
+\newtoks\chg@out \newtoks\chg@unit
+\newif\ifchg@inunit
+\long\def\chg@strike#1{\chg@out{}\chg@unit{}\chg@inunitfalse\chg@scan#1\chg@end}
+\def\chg@end{\chg@end}
+\long\def\chg@add#1{\chg@out\expandafter{\the\chg@out#1}}
+\def\chg@close{\ifchg@inunit\chg@inunitfalse
+  \expandafter\chg@add\expandafter{\expandafter\mbox\expandafter{\the\chg@unit}}\fi}
+\def\chg@scan{\futurelet\chg@next\chg@dispatch}
+% Each token of the old text sets \ifchg@oldspace, so at the end it says
+% whether the last token was a space. A group counts as one token.
+\newif\ifchg@oldspace
+\def\chg@dispatch{%
+  \chg@testspace
+  \ifx\chg@next\chg@end\else
+    \ifchg@space\global\chg@oldspacetrue\else\global\chg@oldspacefalse\fi
+  \fi
+  \ifx\chg@next\chg@end \let\chg@do\chg@finish
+  \else\ifx\chg@next\bgroup \let\chg@do\chg@group
+  \else\ifx\chg@next\@sptoken \let\chg@do\chg@space
+  \else\ifx\chg@next$\let\chg@do\chg@math
+  \else\ifx\chg@next[\let\chg@do\chg@bracket
+  \else \let\chg@do\chg@token
+  \fi\fi\fi\fi\fi
+  \chg@do}
+\def\chg@finish\chg@end{\chg@close\expandafter\sout\expandafter{\the\chg@out}}
+% A braced group belongs to the command before it, or is a unit of its own.
+\long\def\chg@group#1{%
+  \ifchg@inunit\chg@unit\expandafter{\the\chg@unit{#1}}\else\chg@add{\mbox{#1}}\fi
+  \chg@scan}
+% An optional argument belongs to the command before it.
+\def\chg@bracket{\ifchg@inunit\expandafter\chg@opt\else\expandafter\chg@token\fi}
+\long\def\chg@opt[#1]{\chg@unit\expandafter{\the\chg@unit[#1]}\chg@scan}
+% A space ends a unit and is kept.
+\expandafter\def\expandafter\chg@space\space{\chg@close\chg@add{ }\chg@scan}
+\long\def\chg@math$#1${\chg@close\chg@add{{$#1$}}\chg@scan}
+\long\def\chg@imath#1\){\chg@add{{\(#1\)}}\chg@scan}
+% A command starts a unit, \( starts a piece of math, and any other token is
+% kept as it is.
+\long\def\chg@token#1{%
+  \chg@close
+  \ifx#1\(\expandafter\chg@imath
+  \else
+    \ifcat\noexpand#1\relax\chg@unit{#1}\chg@inunittrue\else\chg@add{#1}\fi
+    \expandafter\chg@scan
+  \fi}
+% The mark of a place in the text is \chg@pos, and that of a copy is
+% \chg@copypos. \uppercase gives the tag back its capital in a heading that
+% is set in lower case.
+\DeclareRobustCommand{\chgmark}[1]{\uppercase{\chg@mark\chg@pos{#1}}}
+\def\chg@mark#1#2{%
+  \leavevmode
+  \global\@namedef{chg@seen@\string#1@#2}{}%
+  \chg@savepos
+  \write\@auxout{\string#1{\the\ReadonlyShipoutCounter}{#2}{\the\chg@lastypos}}}
+% Bookmarks. hyperref copies a heading into the outline of the PDF, where
+% no text can be struck, so there a change reads as its new text, and a
+% deletion reads as nothing, without a doubled space. The rule is set at
+% once when hyperref is loaded already, so that a pdftitle of the preamble
+% follows it too, and otherwise at \begin{document}.
+\long\def\chg@bookmark#1#2#3{\chg@ifempty{#3}{\ignorespaces}{#3}}
+\def\chg@pdfstrings{\@ifundefined{pdfstringdefDisableCommands}{}{%
+  \pdfstringdefDisableCommands{\let\chg\chg@bookmark\let\chgcopy\chg@bookmark}}}
+\@ifundefined{pdfstringdefDisableCommands}{\AtBeginDocument{\chg@pdfstrings}}{\chg@pdfstrings}
+% The positions of the previous run, read from the aux file at
+% \begin{document}. \chg@place gives the first place of each change to the
+% list of its page, as \chg@draw{mark}{tag}{y}. The copies wait in \chg@copies
+% until the aux file is read, so a place in the text comes before them.
+% \chg@old lists every position for the rerun check.
+\def\chg@old{}
+\def\chg@new{}
+\def\chg@copies{}
+\def\chg@place#1#2#3#4{%
+  \@ifundefined{chg@placed@#3}{%
+    \global\@namedef{chg@placed@#3}{}%
+    \@ifundefined{chg@page@#2}{\global\@namedef{chg@page@#2}{}}{}%
+    \expandafter\g@addto@macro\csname chg@page@#2\endcsname{\chg@draw{#1}{#3}{#4}}}{}}
+\def\chg@pos#1#2#3{\chg@place\chg@pos{#1}{#2}{#3}\g@addto@macro\chg@old{\chg@r{#1}{#2}{#3}}}
+\def\chg@copypos#1#2#3{%
+  \g@addto@macro\chg@copies{\chg@place\chg@copypos{#1}{#2}{#3}}%
+  \g@addto@macro\chg@old{\chg@c{#1}{#2}{#3}}}
+\AtBeginDocument{%
+  \chg@copies
+  \if@filesw
+    \immediate\write\@mainaux{\string\providecommand\string\chg@pos[3]{}}%
+    \immediate\write\@mainaux{\string\providecommand\string\chg@copypos[3]{}}%
+  \fi}
+% The rerun check. LaTeX reads the aux file again after the last page, and
+% the positions of this run are collected into \chg@new.
+\AddToHook{enddocument/afterlastpage}{%
+  \def\chg@pos#1#2#3{\g@addto@macro\chg@new{\chg@r{#1}{#2}{#3}}}%
+  \def\chg@copypos#1#2#3{\g@addto@macro\chg@new{\chg@c{#1}{#2}{#3}}}}
+\AddToHook{enddocument/afteraux}{%
+  \ifx\chg@old\chg@new\else
+    \PackageWarningNoLine{tracked}{Change tags may have moved.\MessageBreak
+      Rerun to get them right}%
+  \fi}
+% Drawing. The hook material is a box whose origin is the top left corner
+% of the page, offset by \hoffset and \voffset, and every tag is a
+% zero-width \rlap. \chg@lines lists the lines of the tags drawn so far on
+% the page, one \chg@line{y}{x}{row} per line. Here y is the position of
+% its first tag, x is where its next tag goes, and row is the drop of its
+% current row.
+\newdimen\chg@y \newdimen\chg@x \newdimen\chg@row \newdimen\chg@room
+% The side margin of the page being shipped out. \@themargin cannot be
+% used, because the kernel sets it inside the page box and the hook runs
+% outside that box.
+\def\chg@margin{\if@twoside\ifodd\c@page\oddsidemargin\else\evensidemargin\fi
+  \else\oddsidemargin\fi}
+\AddToHook{shipout/foreground}{%
+  \@ifundefined{chg@page@\the\ReadonlyShipoutCounter}{}{%
+    \def\chg@lines{}%
+    \chg@room=\dimexpr\paperwidth-1in-\chg@margin-\textwidth-\chgtagsep-0.25in\relax
+    \csname chg@page@\the\ReadonlyShipoutCounter\endcsname}}
+% A tag is drawn only when its mark ran in this run, so a tag removed from
+% the source is not drawn from an old position.
+\def\chg@draw#1#2#3{%
+  \@ifundefined{chg@seen@\string#1@#2}{}{%
+    \sbox\z@{\chgtagfont #2}%
+    \chg@y=#3sp\relax
+    \let\chg@line\chg@match
+    \let\@tempa\chg@lines \def\chg@lines{}%
+    \@tempa
+    \ifx\chg@line\chg@match
+      \chg@x=\z@ \chg@row=\z@
+      \chg@keep{\the\chg@y}{\the\dimexpr\wd\z@+\chgtaggap\relax}{0pt}%
+    \fi
+    \rlap{\kern\dimexpr1in+\chg@margin+\textwidth+\chgtagsep+\chg@x\relax
+      \raise\dimexpr\chg@y-\chg@pageheight+\voffset-\chg@row\relax
+      \box\z@}}}
+% One listed line, with #1 its y, #2 its x and #3 its row. The tag in box 0
+% at \chg@y takes its place on this line when the line is within half a
+% \baselineskip, and the later lines are then only kept.
+\def\chg@match#1#2#3{%
+  \dimen@=\dimexpr\chg@y-#1\relax
+  \ifdim\dimen@<\z@ \dimen@=-\dimen@\fi
+  \ifdim\dimen@<.5\baselineskip
+    \let\chg@line\chg@keep
+    \chg@x=#2\relax \chg@row=#3\relax
+    \ifdim\dimexpr\chg@x+\wd\z@\relax>\chg@room
+      \chg@x=\z@
+      \advance\chg@row\dimexpr\ht\z@+\dp\z@+1.5pt\relax
+    \fi
+    \chg@keep{#1}{\the\dimexpr\chg@x+\wd\z@+\chgtaggap\relax}{\the\chg@row}%
+  \else
+    \chg@keep{#1}{#2}{#3}%
+  \fi}
+\def\chg@keep#1#2#3{%
+  \edef\chg@lines{\unexpanded\expandafter{\chg@lines}\noexpand\chg@line{#1}{#2}{#3}}}

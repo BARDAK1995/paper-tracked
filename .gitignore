@@ -7,5 +7,7 @@
 *.fdb_latexmk
 *.synctex.gz
 *.pdf
+!src/papertracked/sample/v1.pdf
+!src/papertracked/sample/v2.pdf
 __pycache__/
 evals/results/

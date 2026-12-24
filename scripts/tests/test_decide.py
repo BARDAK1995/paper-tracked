@@ -3,7 +3,6 @@ import json
 import re
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,9 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from helpers import EXAMPLE, ORIGINAL, ROUND1, SCRIPTS, paper_copy, without_tags  # noqa: E402
-from ptlib import UsageError  # noqa: E402
-from ptlib import apply, decide, page, record, tex  # noqa: E402
+from helpers import EXAMPLE, ORIGINAL, ROUND1, paper_copy, run_pt, snapshot, without_tags  # noqa: E402
+from papertracked import UsageError, apply, decide, page, record, tex  # noqa: E402
 
 FINALIZE1 = decide.load_decisions(EXAMPLE / "fixtures" / "finalize1.json")
 REJECTED = "governs this process\n\\citep{fourier1822}."
@@ -81,7 +79,8 @@ class Refusals(Case):
         self.assertEqual(sorted(os.listdir(record.record_dir(self.paper))), files)
 
     def test_a_change_that_is_not_pending(self):
-        self.refused([{"change": "C9", "decision": "accepted", "via": "chat"}], "neither pending")
+        self.refused([{"change": "C9", "decision": "accepted", "via": "chat"}],
+                     "C9.*neither pending.*undecided proposal")
 
     def test_a_change_decided_twice(self):
         self.refused([{"change": "C1", "decision": "accepted", "via": "chat"},
@@ -127,8 +126,7 @@ class Check(Case):
 
     def test_the_command_line_exit_code_says_whether_problems_were_found(self):
         def check():
-            return subprocess.run([sys.executable, str(SCRIPTS / "pt.py"), "check", "--paper", str(self.paper)],
-                                  capture_output=True, text=True).returncode
+            return run_pt("check", "--paper", str(self.paper)).returncode
         apply.apply(self.paper, ROUND1[:1])
         self.assertEqual(check(), 0)
         self.main.write_text(ORIGINAL, encoding="utf-8")
@@ -156,12 +154,6 @@ class Consolidate(Case):
 
 
 ROUND1_EVENT = {"event": "excluded", "change": "C1", "exclude": True, "why": "a test"}
-
-
-def snapshot(paper):
-    """Include record files and rewrites of identical source bytes."""
-    return {p.relative_to(paper): (p.stat().st_mtime_ns, p.read_bytes())
-            for p in paper.rglob("*") if p.is_file()}
 
 
 class StandingChanges(Case):
@@ -395,6 +387,7 @@ class StandingChanges(Case):
                          ("C2", "accepted", words))
         decision = record.export(self.paper)[1]["decided"]
         self.assertEqual(decision["replaced_by"], "C3")
+        self.assertEqual(decision["note"], words)
         fresh = on_desk("C3", None)
         self.assertEqual([c["change"] for c in fresh], ["C3"])
         decide.decide(self.paper, fresh, "Ada")
@@ -532,11 +525,11 @@ class StandingChanges(Case):
         before = snapshot(self.paper)
         report = "\n".join(decide.check(self.paper)["problems"])
         for state in ("accepted", "rejected"):
-            with self.assertRaisesRegex(UsageError, "differs from the recorded proposal"):
+            with self.assertRaisesRegex(UsageError, "undecided proposal. Refresh the inbox or page"):
                 decide.decide(self.paper, [choices[0], {**choices[1], "decision": state}], "Ada")
             self.assertEqual(snapshot(self.paper), before)
         self.assertIn("C2 is rejected", report)
-        self.assertIn("keep every word after it", report)
+        self.assertIn("tag still stands", report)
         source.write_bytes(restored)
         self.assertEqual(decide.check(self.paper), {"pending": ["C1"], "problems": []})
 
@@ -559,6 +552,33 @@ class StandingChanges(Case):
                         decide.decide(p, [b, a] if reverse else [a, b], "Ada")
                         self.assertEqual((p / "part.tex").read_bytes(), ("First " + final + " tail." + nl).encode())
                         self.assertEqual(decide.check(p), {"pending": ["C1"], "problems": []})
+
+    def test_a_standing_choice_is_judged_before_any_edit_in_the_batch(self):
+        # Changing the following operand can join or separate the command name.
+        for i, (following, replacement, choice, allowed) in enumerate((
+                ("q", "+", "accepted", True), ("+", "q", "accepted", False),
+                ("q", "+", "rejected", False), ("+", "q", "rejected", False))):
+            with self.subTest(following=following, choice=choice):
+                p = paper_copy(self.tmp / f"desk-{i}")
+                self.standing(p, ["$p", ("=", r"\le"), following + "z$"])
+                events = {"E20261220T100001000Z000001": {
+                    "kind": "decision", "ref": "C2", "at": "2026-12-20T10:00:01.000Z",
+                    "decision": choice, "note": "Preserve my choice."}}
+                page.drain(p, events, "Ada")
+                edits = [{"file": "part.tex", "old": following, "new": replacement, "why": "Change the operand."},
+                         {"file": "part.tex", "replaces": "C2", "new": r"\le{}", "why": "Protect the operand."}]
+                if allowed:
+                    apply.apply(p, edits)
+                    self.assertEqual(decide.check(p), {"pending": ["C1", "C3", "C4"], "problems": []})
+                    self.assertEqual(record.export(p)[1]["decided"]["note"], "Preserve my choice.")
+                else:
+                    before = snapshot(p)
+                    with self.assertRaisesRegex(UsageError, r"C2.*[Aa]pply that decision first"):
+                        apply.apply(p, edits)
+                    self.assertEqual(snapshot(p), before)
+                    decide.decide(p, page.pending(p, events)["decisions"], "Ada")
+                    expected = r"\le" if choice == "accepted" else "="
+                    self.assertEqual((p / "part.tex").read_bytes(), ("$p" + expected + following + "z$").encode())
 
     def test_a_single_unsafe_accept_leaves_the_other_pending_change_alone(self):
         choices = self.standing(self.paper, ["$p", ("=", r"\le"), "q$"])

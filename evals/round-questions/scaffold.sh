@@ -4,7 +4,7 @@
 # round, N4 and N5, are questions, in ./notes.json.
 set -euo pipefail
 CASE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$CASE/../.." && pwd)}"
+ROOT="$(cd "$CASE/../.." && pwd)"
 bash "$CASE/../scaffold.sh" "$ROOT/example/fixtures/round1.json" "$CASE/notes1.json" "$CASE/replies1.json"
 W=paper/.papertracked/work
 mkdir -p "$W"

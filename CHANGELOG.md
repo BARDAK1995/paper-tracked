@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.1 (2026-12-24)
+
+- The PyPI page shows three recordings of the desk. It and the README explain several steps more plainly. The code is the same as in 0.2.0.
+
+## 0.2.0 (2026-12-24)
+
+- The `papertracked` command runs independently of either plugin. `papertracked example` starts a private local review with two prebuilt PDFs and two tracked changes. The local viewer works offline.
+- Both plugins require interface 2. Choose a local or hosted desk for each paper. A session with the right tools can use the paper’s existing desk. Update every computer before the first write upgrades older settings to record format 2.
+- Enter saves a note on the desk, and Shift+Enter starts a new line.
+- **Send** on the desk reaches a listening session without a paste. On a hosted page it posts the request as a comment to Claude, and `papertracked wait` receives it from a local desk. When no session is listening, Send copies the request as before.
+- Both desks keep verified PDFs by digest in `.papertracked/pdfs/`. Run `papertracked prepare --paper ./paper` on an existing paper before rebuilding to preserve available copies. Git ignores the PDF store.
+- Recording a version checks the build exit status, log, PDF and source. A nonzero exit status stops the version from being recorded. With Git enabled, the plugins check the upstream first, offer one commit of sources and record together, and ask separately before pushing.
+- A paper with a known older `tracked.sty` needs the author's approval and a fresh rebuild before more edits. An unfamiliar or linked copy is left for review. Earlier operations stay intact.
+- The macros keep accents, starred commands and their arguments together in struck text. PaperTracked recognizes LF and CRLF copies and can record a fresh PDF built through XDV or DVI.
+- Rounds apply standing decisions before new edits. The application checks both tag arguments and refuses nested changes, commented decisions and edits that split math, cells or line breaks. An author can decide a change even when the paper still needs a macro upgrade.
+- You can track changes inside inline and displayed equations, including one cell of an alignment. In display style, the old math appears in red with a line through it above the new math in blue. In other styles, the two appear side by side. A change can include a complete inner block such as `aligned` or `cases`.
+- Deleted notes stay deleted after a late edit. A newer hosted page stays in place when an older application reads its record. The local desk waits briefly for the record and explains why an action was refused.
+- Fold and inbox report individual late actions for the author's review. `papertracked repair` previews competing IDs and decisions and records an approved resolution without rewriting the original operations.
+- `check` reports when an older copy of a source file has come back, for example through a synced folder. The round skill then compares the two files with you and can propose the other edits as tracked changes.
+- Two different replies to the same note now count as a conflict. Use `papertracked repair` to choose which reply to keep.
+- Save every `.tex` file in the paper folder as UTF-8, even if the main file does not use it.
+- `papertracked version` refuses to record a version if a change tag does not match the record.
+- **Export desk data** waits for pending actions from this page. If any of them is refused, the desk saves no ZIP.
+- While the desk is open, your note draft stays in place until you save or cancel it.
+
 ## 0.1.4 (2026-12-22)
 
 - Accept now leaves what the marked PDF shows. When Accept would lose a space or start a new paragraph, PaperTracked refuses the change before you see it, and Claude writes it in another form.

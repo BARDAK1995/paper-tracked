@@ -2,3 +2,6 @@
 *.png binary
 *.pdf binary
 *.gif binary
+src/papertracked/page/vendor/* -text
+LICENSES/PDFjs.txt -text
+LICENSES/JSZip.txt -text

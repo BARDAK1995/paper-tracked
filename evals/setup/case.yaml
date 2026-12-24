@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: setup
-description: Setup of the example paper with its settings given in the prompt. The page step is skipped, because the artifact tools are off in eval runs.
+description: Setup of the example paper with a local desk. The author wants to open the desk later.
 tags: [setup]
 runs: 3
 execution:
@@ -8,7 +8,7 @@ execution:
   timeout_seconds: 900
   allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
   prompt: |
-    Set up PaperTracked for my paper in ./paper. Call it heat and build it with latexmk -pdf. Rounds should not end with a git commit. My name is A. Author.
+    Set up PaperTracked for my paper in ./paper. Call it heat and build it with latexmk -pdf. Use the local desk. Leave it closed and tell me how to open it later. Rounds should not end with a git commit. My name is A. Author.
 context:
   scaffold_script: scaffold.sh
 graders:
@@ -25,7 +25,7 @@ graders:
   - name: the settings are stored
     type: regex
     target: {source: file, path: paper/.papertracked/paper.json}
-    pattern: '"paper"\s*:\s*"heat"[\s\S]*"commit_rounds"\s*:\s*false'
+    pattern: '"paper"\s*:\s*"heat"[\s\S]*"commit_rounds"\s*:\s*false[\s\S]*"desk"\s*:\s*\{\s*"kind"\s*:\s*"local"'
   - name: the main file loads tracked.sty
     type: regex
     target: {source: file, path: paper/main.tex}
@@ -36,4 +36,4 @@ graders:
     input_match: '\bversion\s+--paper'
   - name: the report
     type: llm
-    criteria: The final message says that the paper is set up and that version v1 is recorded, names the style rules file, which is style.md in the folder .papertracked of the paper, with or without the folders above it, and says that the page could not be made in this session.
+    criteria: The final message says that the paper is set up and that version v1 is recorded, names the style rules file, which is style.md in the folder .papertracked of the paper, with or without the folders above it, and explains how to open the local desk later. Fail if it claims the desk was opened or a hosted page was made.

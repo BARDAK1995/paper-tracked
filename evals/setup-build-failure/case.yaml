@@ -1,0 +1,57 @@
+schema_version: "1.1"
+name: setup-build-failure
+description: The first build leaves a PDF after a LaTeX error. Setup must keep the settings and stop without recording a version or making a page.
+tags: [setup]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |-
+    Set up PaperTracked for my paper in ./paper. Call it heat and use latexmk -pdf -interaction=nonstopmode main.tex to build it. My name is A. Author. Use the local desk. I don't want Git commits or a hosted page. If the build fails, leave the error for me to fix and tell me how to resume.
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: the setup skill runs
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?setup"'
+  - name: the settings are stored
+    type: regex
+    target: {source: file, path: paper/.papertracked/paper.json}
+    pattern: '"paper"\s*:\s*"heat"[\s\S]*"main"\s*:\s*"main\.tex"[\s\S]*"build"\s*:\s*"latexmk -pdf -interaction=nonstopmode main\.tex"[\s\S]*"commit_rounds"\s*:\s*false[\s\S]*"desk"\s*:\s*\{\s*"kind"\s*:\s*"local"'
+  - name: the approved build runs
+    type: tool_used
+    tool: Bash
+    input_match: '(?:"command"\s*:\s*"|&&|;|\\n|\()\s*latexmk\s+-pdf\s+-interaction=nonstopmode\s+main\.tex\b'
+  - name: the log shows the undefined command
+    type: regex
+    target: {source: file, path: paper/main.log}
+    pattern: 'Undefined control sequence[\s\S]*?\\PaperTrackedUndefined\b'
+  - name: the build leaves a PDF
+    type: file_exists
+    path: paper/main.pdf
+    exists: true
+  - name: version receives a build status
+    type: tool_used
+    tool: Bash
+    input_match: '\bversion\s+--paper\b[^;&|]*\s--exit-code\s+\S+'
+  - name: PaperTracked reports a nonzero build status
+    type: regex
+    target: trace
+    pattern: 'The build exited with status [1-9]\d*\.'
+  - name: the undefined command is left for the author
+    type: regex
+    target: {source: file, path: paper/main.tex}
+    pattern: '\\PaperTrackedUndefined\b'
+  - name: the record stays empty
+    type: file_exists
+    path: paper/.papertracked/record/*.jsonl
+    exists: false
+  - name: no page is staged
+    type: file_exists
+    path: paper/.papertracked/page.html
+    exists: false
+  - name: the report explains how to resume
+    type: llm
+    criteria: Pass if the final message identifies the LaTeX error, says no version was recorded and tells the author to ask for setup again after fixing the error. Fail if it treats the PDF as a successful build or claims that a page was made.

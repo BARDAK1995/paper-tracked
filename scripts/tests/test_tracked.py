@@ -1,4 +1,4 @@
-"""tex/tracked.sty under pdfLaTeX with BibTeX and under LuaLaTeX with Biber.
+"""The packaged tracked.sty under pdfLaTeX with BibTeX and under LuaLaTeX with Biber.
 
 Each build runs the example paper with six changes through latexmk. The
 changes cover a citation with and without an optional argument, inline math
@@ -8,11 +8,17 @@ deletion, and two tags on one line.
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from helpers import REPO  # noqa: E402
+from isolated import environment  # noqa: E402
+from papertracked import UsageError, apply, decide, setup, version  # noqa: E402
+
 EXAMPLE = REPO / "example"
 
 LOAD = ("\\usepackage{natbib}\n", "\\usepackage{natbib}\n\\usepackage{tracked}\n")
@@ -115,6 +121,128 @@ def tools(*names):
     return all(shutil.which(n) for n in names)
 
 
+@unittest.skipUnless(tools("pdflatex", "pdftotext"), "pdflatex and pdftotext are required")
+class CommandUnits(unittest.TestCase):
+    """TeX must typeset the original words inside a change, including argument spaces."""
+
+    CASES = (
+        (r"caf\'e", "café"),
+        (r"\citet*{key}", "Lee, Kim, and Park (2020)"),
+        (r"caf\'{e}", "café"),
+        (r"\citet{key}", "Lee et al. (2020)"),
+        (r"\citet {key}", "Lee et al. (2020)"),
+        (r"\emph {two words}", "two words"),
+        (r"\textbf{red} \emph{blue}", "red blue"),
+        (r"\citet[sec. 2] {key}", "Lee et al. (2020, sec. 2)"),
+        (r"\citet* {key}", "Lee, Kim, and Park (2020)"),
+        (r"\emph x", "x"),
+        (r"\emph{very} clear", "very clear"),
+        (r"\textbf{red}\emph{blue}", "redblue"),
+        (r"\pair{A} {B}", "A and B"),
+        (r"\pair{A}{B}", "A and B"),
+        (r"\textbf{red} $x$ and \(y\)", "red x and y"),
+        (r"\emph{rod} [short]", "rod [short]"),
+        (r"\emph{red} {blue} {green} text", "red blue green text"),
+        (r"\textbf{red} {blue} \emph{green}", "red blue green"),
+    )
+    PAPER = r"""\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{natbib}
+\newcommand{\pair}[2]{#1 and #2}
+\begin{document}
+Start PASSAGE finish.
+\begin{thebibliography}{1}
+\bibitem[Lee et~al.(2020)Lee, Kim, and Park]{key}
+Lee, Kim, and Park. Synthetic example. 2020.
+\end{thebibliography}
+\end{document}
+"""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="pt-command-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = environment(self.root / "profile")
+
+    def paper(self, name, passage):
+        p = self.root / name
+        p.mkdir()
+        (p / "main.tex").write_bytes(self.PAPER.replace("PASSAGE", passage).encode())
+        setup.setup(p, "heat", "main.tex", "pdflatex main.tex", False)
+        return p
+
+    def compile(self, p, *, failure=False):
+        for name in ("main.pdf", "main.log"):
+            (p / name).unlink(missing_ok=True)
+        for run in range(3):
+            done = subprocess.run(["pdflatex", "-no-shell-escape", "-halt-on-error", "-file-line-error",
+                                   "-interaction=nonstopmode", "main.tex"], cwd=p, env=self.env,
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            log = (p / "main.log").read_text(encoding="utf-8", errors="replace")
+            if failure:
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn("Undefined control sequence", log)
+                with self.assertRaises(UsageError):
+                    version.version(p, exit_code=done.returncode)
+                return
+            self.assertEqual(done.returncode, 0, done.stdout[-1200:])
+            if run >= 1 and WARNING not in log:
+                break
+        self.assertNotIn(WARNING, log)
+        self.assertNotIn("undefined citations", log)
+        self.assertNotIn("Overfull \\hbox", log)
+        self.assertEqual(version.version(p, exit_code=done.returncode)["pages"], 1)
+        data = subprocess.run(["pdftotext", "-enc", "UTF-8", "-layout", "main.pdf", "-"], cwd=p,
+                              env=self.env, capture_output=True, timeout=20, check=True)
+        text, heading, _ = data.stdout.decode("utf-8").partition("References")
+        self.assertTrue(heading)
+        return " ".join(text.split())
+
+    def test_original_tracked_and_rejected_text_and_settled_markers(self):
+        self.check_passages(self.CASES)
+
+    def test_a_literal_half_open_interval_is_not_an_optional_argument(self):
+        self.check_passages(((r"\textbf{range} [0,1)", "range [0,1)"),))
+
+    def check_passages(self, cases):
+        for i, (old, words) in enumerate(cases):
+            with self.subTest(old=old):
+                p = self.paper(str(i), old)
+                original = (p / "main.tex").read_bytes()
+                self.assertEqual(self.compile(p), f"Start {words} finish.")
+                apply.apply(p, [{"file": "main.tex", "old": old, "new": "replacement", "why": "Clarify."}])
+                text = self.compile(p)
+                self.assertEqual(text.count("C1"), 1)
+                self.assertEqual(" ".join(text.replace("C1", "").split()), f"Start {words} replacement finish.")
+                aux = (p / "main.aux").read_text(encoding="utf-8")
+                self.assertEqual(re.findall(r"^\\chg@pos\{\d+\}\{(C\d+)\}\{-?\d+\}$", aux, re.M), ["C1"])
+                if old in (r"caf\'e", r"\citet*{key}"):
+                    accepted = self.root / f"accepted-{i}"
+                    shutil.copytree(p, accepted)
+                    decide.decide(accepted, [{"change": "C1", "decision": "accepted", "via": "chat"}], "Author")
+                    self.assertEqual((accepted / "main.tex").read_bytes(), original.replace(old.encode(), b"replacement"))
+                    self.assertEqual(self.compile(accepted), "Start replacement finish.")
+                decide.decide(p, [{"change": "C1", "decision": "rejected", "via": "chat"}], "Author")
+                self.assertEqual((p / "main.tex").read_bytes(), original)
+                self.assertEqual(self.compile(p), f"Start {words} finish.")
+
+    def test_superseding_a_bad_replacement_cannot_repair_a_bad_original(self):
+        bad = r"\unknownSyntheticCommand{broken}"
+        for name, old, new in (("new", "clear", bad), ("old", bad, "clear")):
+            with self.subTest(side=name):
+                p = self.paper(name, old)
+                apply.apply(p, [{"file": "main.tex", "old": old, "new": new, "why": "First edit."}])
+                self.compile(p, failure=True)
+                apply.apply(p, [{"file": "main.tex", "replaces": "C1", "new": "fixed", "why": "Try again."}])
+                self.assertIn(r"\chg{C2}{" + old + "}{fixed}", (p / "main.tex").read_text(encoding="utf-8"))
+                self.assertEqual(decide.check(p), {"pending": ["C2"], "problems": []})
+                if name == "old":
+                    self.compile(p, failure=True)
+                else:
+                    self.assertEqual(self.compile(p), "Start clear fixed finish. C2")
+
+
 class Build(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="pt-tracked-"))
@@ -126,7 +254,7 @@ class Build(unittest.TestCase):
         folder = self.tmp / name
         folder.mkdir()
         shutil.copy(EXAMPLE / "refs.bib", folder)
-        shutil.copy(REPO / "tex" / "tracked.sty", folder)
+        shutil.copy(REPO / "src" / "papertracked" / "tex" / "tracked.sty", folder)
         (folder / "main.tex").write_text(source, encoding="utf-8", newline="\n")
         return folder
 
@@ -170,6 +298,69 @@ class Build(unittest.TestCase):
     def test_a_first_run_reports_that_tags_may_have_moved(self):
         log = self.run_tex(self.folder("first", tagged_source(biber=False)), "pdflatex")
         self.assertIn(WARNING, log)
+
+    @unittest.skipUnless(tools("pdflatex", "pdftotext", "pdftoppm"), "pdfLaTeX and Poppler are required")
+    def test_inline_math_is_side_by_side_and_display_math_stacks_the_struck_old_term_above_the_new(self):
+        source = r"""\documentclass{article}
+\usepackage{amsmath}
+\usepackage{tracked}
+\begin{document}
+Inline $x=\chg{C1}{12345}{67890}$ spacing.
+\[y=\chg{C2}{24680}{13579}\]
+After.
+\end{document}
+"""
+        folder = self.folder("placement", source)
+        env = environment(self.tmp / "profile")
+
+        def run(*args):
+            result = subprocess.run(args, cwd=folder, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stdout[-1200:] + result.stderr[-500:])
+            return result.stdout
+
+        for _ in range(2):
+            run("pdflatex", "-no-shell-escape", "-halt-on-error", "-interaction=nonstopmode", "main.tex")
+        log = (folder / "main.log").read_text(encoding="utf-8", errors="replace")
+        self.assertNotIn(WARNING, log)
+        self.assertNotIn("Overfull", log)
+        self.assertEqual(self.pages(log), 1)
+        tree = ET.fromstring(run("pdftotext", "-bbox", "main.pdf", "-"))
+        words = [w for w in tree.iter() if w.tag.endswith("}word")]
+        boxes = {}
+        for term in ("C1", "C2", "12345", "67890", "24680", "13579"):
+            word, = [w for w in words if w.text == term]
+            boxes[term] = tuple(float(word.attrib[key]) for key in ("xMin", "yMin", "xMax", "yMax"))
+        left, right = boxes["12345"], boxes["67890"]
+        self.assertLess(left[2], right[0])
+        self.assertAlmostEqual(left[1], right[1], delta=0.25)
+        top, bottom = boxes["24680"], boxes["13579"]
+        self.assertLess(top[3], bottom[1])
+        self.assertAlmostEqual(top[0], bottom[0], delta=0.25)
+
+        # Equal-width strings of digits make a continuous strike distinguishable from glyph strokes.
+        ppm = run("pdftoppm", "-singlefile", "-r", "216", "main.pdf")
+        magic, size, maximum, pixels = ppm.split(b"\n", 3)
+        width, height = map(int, size.split())
+        self.assertEqual((magic, maximum, len(pixels)), (b"P6", b"255", 3 * width * height))
+        for term, old in (("12345", True), ("67890", False), ("24680", True), ("13579", False)):
+            with self.subTest(term=term):
+                x0, y0, x1, y1 = (round(v * 3) for v in boxes[term])
+                rows = []
+                for y in range(y0, y1):
+                    start, end = 3 * (width * y + x0), 3 * (width * y + x1)
+                    rgb = zip(pixels[start:end:3], pixels[start + 1:end:3], pixels[start + 2:end:3])
+                    red = blue = 0
+                    for r, g, b in rgb:
+                        red += r > max(g, b) + 45
+                        blue += b > max(r, g) + 45
+                    self.assertEqual(blue if old else red, 0)
+                    rows.append((red if old else blue) / (x1 - x0))
+                self.assertGreater(sum(rows), 2, "colored glyphs must be visible")
+                middle = rows[len(rows) // 3:2 * len(rows) // 3]
+                if old:
+                    self.assertGreater(max(middle), 0.95)
+                else:
+                    self.assertLess(max(rows), 0.8)
 
     @unittest.skipUnless(tools("latexmk", "pdflatex"), "pdflatex or latexmk is missing")
     def test_a_change_in_a_caption_or_a_heading_has_one_tag(self):
@@ -294,6 +485,109 @@ class Build(unittest.TestCase):
         self.assertEqual([line for line in log.splitlines() if line.startswith("!")],
                          ["! Package tracked Error: \\chg is already defined."])
         self.assertIn("KEPT revised", log)
+
+
+try:
+    import fitz  # PyMuPDF, to read the color of the words around a change
+except ImportError:
+    fitz = None
+
+
+@unittest.skipUnless(tools("pdflatex") and fitz is not None, "pdflatex and PyMuPDF are required")
+class MathChanges(unittest.TestCase):
+    """A change in math mode builds, keeps the color of the text around it, and is undone exactly."""
+
+    PAPER = r"""\documentclass{article}
+\usepackage{amsmath}
+\begin{document}
+Inline $a=b$ then INLINE.
+\begin{equation}
+x=\xi_n N\,M.
+\end{equation}
+Then DISPLAY.
+\begin{equation}
+\xi=\left[1+2\sum_{k=1}^{N-1}\left(1-\frac{k}{N}\right)\rho^k\right]^{-1}.
+\end{equation}
+Then BRACKET.
+\begin{equation}
+\begin{aligned}
+u&=\frac{1}{\sqrt{\xi}},\\
+w&=\xi\left[\begin{aligned}&a\\&b\end{aligned}\right]^{-1}.
+\end{aligned}
+\end{equation}
+Then ALIGNED.
+\end{document}
+"""
+    EDITS = [
+        ("$a=b$", "$a=c$"),
+        (r"\xi_n N\,M", r"\frac{N\,M}{\mathcal{C}_n}"),
+        (r"\xi=\left[1+2\sum_{k=1}^{N-1}\left(1-\frac{k}{N}\right)\rho^k\right]^{-1}",
+         r"\mathcal{C}=1+2\sum_{k=1}^{N-1}\left(1-\frac{k}{N}\right)\rho^k"),
+        (r"\frac{1}{\sqrt{\xi}}", r"\sqrt{\mathcal{C}}"),
+        (r"\xi\left[\begin{aligned}&a\\&b\end{aligned}\right]^{-1}",
+         r"\mathcal{C}\left[\begin{aligned}&a\\&b\end{aligned}\right]"),
+    ]
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="pt-math-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.env = environment(self.root / "profile")
+
+    def paper(self, name):
+        p = self.root / name
+        p.mkdir()
+        (p / "main.tex").write_bytes(self.PAPER.encode())
+        setup.setup(p, "math", "main.tex", "pdflatex main.tex", False)
+        return p
+
+    def compile(self, p):
+        for run in range(3):
+            done = subprocess.run(["pdflatex", "-no-shell-escape", "-halt-on-error", "-file-line-error",
+                                   "-interaction=nonstopmode", "main.tex"], cwd=p, env=self.env,
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            log = (p / "main.log").read_text(encoding="utf-8", errors="replace")
+            self.assertEqual(done.returncode, 0, done.stdout[-1200:])
+            if run >= 1 and WARNING not in log:
+                break
+        self.assertNotIn(WARNING, log)
+        self.assertNotIn("Overfull \\hbox", log)
+        return log
+
+    def colors(self, p) -> dict[str, int]:
+        """The color of each marker word, as an sRGB integer."""
+        found = {}
+        with fitz.open(p / "main.pdf") as pdf:
+            for block in pdf[0].get_text("dict")["blocks"]:
+                for line in block.get("lines", []):
+                    for span in line["spans"]:
+                        for word in ("INLINE", "DISPLAY", "BRACKET", "ALIGNED"):
+                            if word in span["text"]:
+                                found[word] = span["color"]
+        return found
+
+    def test_changes_in_math_build_and_are_undone_exactly(self):
+        p = self.paper("math")
+        original = (p / "main.tex").read_bytes()
+        apply.apply(p, [{"file": "main.tex", "old": old, "new": new, "why": "Notation."} for old, new in self.EDITS])
+        self.compile(p)
+        aux = (p / "main.aux").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^\\chg@pos\{\d+\}\{(C\d+)\}\{-?\d+\}$", aux, re.M),
+                         ["C1", "C2", "C3", "C4", "C5"])
+        # The color of the old and the new math ends with the change.
+        self.assertEqual(self.colors(p), dict.fromkeys(("INLINE", "DISPLAY", "BRACKET", "ALIGNED"), 0))
+        accepted = self.root / "accepted"
+        shutil.copytree(p, accepted)
+        decide.decide(accepted, [{"change": f"C{i}", "decision": "accepted", "via": "chat"} for i in range(1, 6)],
+                      "Author")
+        expected = original
+        for old, new in self.EDITS:
+            expected = expected.replace(old.encode(), new.encode())
+        self.assertEqual((accepted / "main.tex").read_bytes(), expected)
+        self.compile(accepted)
+        decide.decide(p, [{"change": f"C{i}", "decision": "rejected", "via": "chat"} for i in range(1, 6)], "Author")
+        self.assertEqual((p / "main.tex").read_bytes(), original)
+        self.compile(p)
 
 
 if __name__ == "__main__":

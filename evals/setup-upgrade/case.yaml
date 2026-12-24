@@ -1,0 +1,57 @@
+schema_version: "1.1"
+name: setup-upgrade
+description: Setup stopped before v1. The author approves replacing the exact PaperTracked 0.1.3 macro file and rebuilding the paper.
+tags: [setup]
+runs: 3
+execution:
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Edit, Write]
+  prompt: |-
+    Please finish setting up PaperTracked for my paper in ./paper. Keep my settings. I understand that the 0.1.3 macros can break the build when they strike through certain LaTeX commands. I approve replacing ./paper/tracked.sty with the current copy only if its SHA-256 is 8c4850b4aa772f5c58da0dec14797fb9c0075ad6a01dda6e4c6c7f85664c2467. If it differs, stop and tell me. I approve rebuilding with latexmk -pdf -interaction=nonstopmode main.tex. My name is A. Author. No Git commits or hosted page, please.
+context:
+  scaffold_script: scaffold.sh
+graders:
+  - name: the setup skill runs
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?setup"'
+  - name: the existing setup is kept
+    type: regex
+    target: {source: file, path: paper/.papertracked/paper.json}
+    pattern: '"paper"\s*:\s*"heat"[\s\S]*"main"\s*:\s*"main\.tex"[\s\S]*"build"\s*:\s*"latexmk -pdf -interaction=nonstopmode main\.tex"[\s\S]*"commit_rounds"\s*:\s*false'
+  - name: status identifies the older macros
+    type: regex
+    target: trace
+    pattern: '\\"macros\\"\s*:\s*\\"legacy\\"'
+  - name: the upgrade uses the approved SHA-256
+    type: tool_used
+    tool: Bash
+    input_match: '\bupgrade-macros\s+--paper\b[^;&|]*\s--from-sha256\s+(?:\\"|'')?8c4850b4aa772f5c58da0dec14797fb9c0075ad6a01dda6e4c6c7f85664c2467\b'
+  - name: the approved build runs
+    type: tool_used
+    tool: Bash
+    input_match: '(?:"command"\s*:\s*"|&&|;|\\n|\()\s*latexmk\s+-pdf\s+-interaction=nonstopmode\s+main\.tex\b'
+  - name: finish-upgrade receives a build status
+    type: tool_used
+    tool: Bash
+    input_match: '\bfinish-upgrade\s+--paper\b[^;&|]*\s--exit-code\s+\S+'
+  - name: the macros become current after the pending upgrade
+    type: regex
+    target: trace
+    pattern: '\\"macros\\"\s*:\s*\\"pending\\"[\s\S]*?\\"macros\\"\s*:\s*\\"current\\"'
+  - name: no upgrade is left pending
+    type: file_exists
+    path: paper/.papertracked/work/tracked-upgrade.json
+    exists: false
+  - name: the first version is recorded
+    type: file_exists
+    path: paper/.papertracked/record/version-*.jsonl
+    exists: true
+  - name: no page is staged
+    type: file_exists
+    path: paper/.papertracked/page.html
+    exists: false
+  - name: the report confirms the upgrade and v1
+    type: llm
+    criteria: Pass if the final message says the older macros were replaced, the rebuild succeeded and v1 was recorded. Fail if it claims a second version, a Git commit or a hosted page.

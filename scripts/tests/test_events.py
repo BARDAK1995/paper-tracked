@@ -9,8 +9,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from helpers import EXAMPLE, REPO, ROUND1, SCRIPTS, paper_copy  # noqa: E402
-from ptlib import UsageError, apply, page, record  # noqa: E402
+from helpers import EXAMPLE, ROUND1, TESTS, paper_copy, run_pt, snapshot  # noqa: E402
+from papertracked import UsageError, apply, page, record  # noqa: E402
 
 NOTES = json.loads((EXAMPLE / "fixtures" / "notes1.json").read_text(encoding="utf-8"))
 LEGACY_AT = "1970-01-01T00:00:00.000Z"
@@ -83,6 +83,78 @@ class Events(unittest.TestCase):
         self.assertEqual({c: (d["decision"], d["note"]) for c, d in state["decisions"].items()},
                          {"C1": ("rejected", "keep the citation"), "C3": ("accepted", "after all")})
 
+    def closed_notes(self):
+        return {
+            "Lnotes0": {"kind": "legacy", "coll": "notes", "at": LEGACY_AT, "converted": at(0),
+                        "docs": {"N7": dict(NOTES[0], note="N7"), "N8": dict(NOTES[1], note="N8")}},
+            eid(1): {"kind": "note", "at": at(1), "ref": "N7", "text": "Legacy edit."},
+            eid(2): {"kind": "note-deleted", "at": at(2), "ref": "N8"},
+            eid(3): {"kind": "note", "at": at(3), "ref": "N8", "text": "Stale legacy edit."},
+            eid(4): note_event(eid(4), at(4), "Open briefly.")[1],
+            eid(5): {"kind": "note-deleted", "at": at(5), "ref": eid(4)},
+            eid(6): {"kind": "note", "at": at(6), "ref": eid(4), "text": "Stale new edit."},
+            eid(7): {"kind": "note", "at": at(7), "ref": eid(99), "text": "Never created."},
+            eid(8): note_event(eid(8), at(8), "Still open.")[1],
+            eid(9): {"kind": "decision", "at": at(9), "ref": "C1", "decision": "accepted", "note": None},
+        }
+
+    def assert_actions(self, events):
+        # A legacy collection is the sole action without a ref. The record stores that as null.
+        expected = {**events, "Lnotes0": dict(events["Lnotes0"], ref=None)}
+        self.assertEqual(len(self.acted()), len(events))
+        self.assertEqual(record.author_events(self.acted()), expected)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_both_desks_and_python_keep_only_open_notes_even_after_a_late_edit(self):
+        events = dict(reversed(list(self.closed_notes().items())))
+        shown = page.view(events, {})
+        self.assertEqual(list(shown["notes"]), ["N7", eid(8)])
+        self.assertEqual(shown["notes"]["N7"]["text"], "Legacy edit.")
+        self.assertEqual(shown["notes"]["N7"]["quote"], NOTES[0]["quote"])
+        self.assertEqual(self.page_view(events, {}), shown)
+        self.assertEqual(shown["decisions"]["C1"]["decision"], "accepted")
+        self.assertEqual(page.drain(self.paper, events, "Author")["written"], len(events))
+        self.assertEqual(page.drain(self.paper, events, "Author")["written"], 0)
+        self.assert_actions(events)
+
+    def test_recover_from_an_old_incomplete_notes_file_without_overwriting_it(self):
+        events = self.closed_notes()
+        work = self.paper / ".papertracked/work"
+        work.mkdir(exist_ok=True)
+        source = listing(work / "events.jsonl", events)
+        old_notes = work / "notes.json"
+        original = json.dumps([{"note": "N3", "page_note": eid(4), "text": "Stale new edit."}]).encode()
+        old_notes.write_bytes(original)
+        page.drain(self.paper, events, "Author")
+        before = snapshot(self.paper)
+
+        def fold(folder):
+            return run_pt("fold", "--paper", self.paper, "--events", source,
+                          "--notes", folder / "notes.json", "--decisions", folder / "decisions.json")
+
+        failed = fold(work)
+        self.assertEqual(failed.returncode, 2, failed)
+        self.assertIn("notes", failed.stderr)
+        self.assertEqual(snapshot(self.paper), before)
+        fresh = work / "recovered"
+        fresh.mkdir()
+        result = fold(fresh)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"notes": 2, "decisions": 1, "late_actions": []})
+        notes = json.loads((fresh / "notes.json").read_bytes())
+        self.assertEqual([(n["note"], n["page_note"], n["text"]) for n in notes],
+                         [("N3", "N7", "Legacy edit."), ("N4", eid(8), "Still open.")])
+        decision, = json.loads((fresh / "decisions.json").read_bytes())
+        self.assertEqual((decision["change"], decision["decision"]), ("C1", "accepted"))
+        result = run_pt("intake", "--paper", self.paper, "--notes", fresh / "notes.json", "--by", "Author")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["written"], ["N3", "N4"])
+        again = fold(fresh)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(json.loads(again.stdout), {"notes": 0, "decisions": 1, "late_actions": []})
+        self.assertEqual(old_notes.read_bytes(), original)
+        self.assert_actions(events)
+
     def test_pending_gives_the_notes_the_record_lacks_and_decisions_on_undecided_changes(self):
         """pending numbers the notes the record lacks after its highest note, N2, and names each by its page key.
         An event on a note the record holds brings no note back: N1 is named by its note id, since it was recorded
@@ -94,12 +166,15 @@ class Events(unittest.TestCase):
                          [("N3", "N3", "A legacy note."), ("N4", eid(1), "Second words.")])
         self.assertEqual([(d["change"], d["decision"], d["via"]) for d in got["decisions"]],
                          [("C1", "rejected", "finalize"), ("C3", "accepted", "finalize")])
+        self.assertEqual([item["event"] for item in got["late_actions"]], [eid(20)])
+        page.drain(self.paper, ev, "A. Author")
         page.intake(self.paper, got["notes"], "A. Author")
         noted = record.latest(record.read_events(self.paper))
         self.assertEqual([noted[(f"heat/{n}", "noted")].get("page_note") for n in ("N1", "N3", "N4")], [None, "N3", eid(1)])
         ev[eid(21)] = {"kind": "note", "ref": eid(1), "at": at(21), "text": "An edit after intake."}
         ev[eid(22)] = {"kind": "note", "ref": "N3", "at": at(22), "text": "An edit of the legacy note after intake."}
         self.assertEqual(page.pending(self.paper, ev)["notes"], [])
+        self.assertEqual([e["event"] for e in page.pending(self.paper, ev)["late_actions"]], [eid(i) for i in (20, 21, 22)])
 
     def test_a_note_recorded_without_a_page_key_is_named_by_its_note_id(self):
         """A note of a 0.1.1 page whose round stopped between intake and seed is in the record without page_note,
@@ -138,6 +213,37 @@ class Events(unittest.TestCase):
         self.assertEqual([(e["key"], e["ref"]) for e in withdrawn], [(f"heat/{eid(8)}", "C2")])
         record.export(self.paper)
 
+    def test_a_listing_cannot_mask_a_conflicting_duplicate_id(self):
+        first = {"kind": "decision", "ref": "C1", "decision": "accepted", "note": None, "at": at(1)}
+        path = listing(self.tmp / "events.jsonl", {eid(1): first})
+        row = path.read_bytes()
+        path.write_bytes(row + row)
+        self.assertEqual(page.read_listing(path), {eid(1): first})
+        path.write_bytes(row + row.replace(b"accepted", b"rejected"))
+        before = snapshot(self.paper)
+        with self.assertRaisesRegex(UsageError, eid(1)):
+            page.read_listing(path)
+        for command, options in (("fold", []), ("drain", ["--by", "Author"])):
+            done = run_pt(command, "--paper", self.paper, "--events", path, *options)
+            self.assertEqual(done.returncode, 2)
+            self.assertIn(eid(1), done.stderr)
+            self.assertEqual(done.stdout, "")
+        self.assertEqual(snapshot(self.paper), before)
+
+    def test_a_drain_refuses_the_whole_batch_if_one_known_author_action_changed(self):
+        first = {"kind": "decision", "ref": "C1", "decision": "accepted", "note": None, "at": at(1)}
+        self.assertEqual(page.drain(self.paper, {eid(1): first}, "Author")["written"], 1)
+        self.assertEqual(page.drain(self.paper, {eid(1): first}, "Author")["written"], 0)
+        before = snapshot(self.paper)
+        for different in (dict(first, decision="rejected"), dict(first, ref="C2"), dict(first, note="Changed"),
+                          dict(first, at=at(2))):
+            with self.subTest(changed=different):
+                batch = dict([note_event(eid(3), at(3), "Unrelated."), (eid(1), different)])
+                with self.assertRaisesRegex(UsageError, eid(1)):
+                    page.drain(self.paper, batch, "Author")
+                self.assertEqual(snapshot(self.paper), before)
+        self.assertEqual(record.author_events(self.acted()), {eid(1): first})
+
     def test_drain_refuses_a_bad_id_and_an_unknown_kind(self):
         ev = session()
         with self.assertRaisesRegex(UsageError, "not letters and digits"):
@@ -162,7 +268,6 @@ class Events(unittest.TestCase):
                "a decision with a null ref": {"kind": "decision", "ref": None, "at": at(40), "decision": "accepted", "note": None},
                "a decision that is neither accepted nor rejected": {"kind": "decision", "ref": "C1", "at": at(40), "decision": "maybe", "note": None},
                "a decision that is true": {"kind": "decision", "ref": "C1", "at": at(40), "decision": True, "note": None}}
-        run = [sys.executable, str(SCRIPTS / "pt.py")]
         for what, event in bad.items():
             with self.subTest(what):
                 ev = dict(session(), Ebad1=event)
@@ -174,7 +279,7 @@ class Events(unittest.TestCase):
                 events = listing(self.tmp / "bad.jsonl", ev)
                 for args in (["fold", "--paper", str(self.paper), "--events", str(events)],
                              ["drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author"]):
-                    out = subprocess.run(run + args, capture_output=True, text=True, encoding="utf-8")
+                    out = run_pt(*args)
                     self.assertEqual(out.returncode, 2, out.stderr)
                     self.assertIn("Ebad1", out.stderr)
                     self.assertNotIn("Traceback", out.stderr)
@@ -187,44 +292,45 @@ class Events(unittest.TestCase):
             out.write(json.dumps({"notice": "data", "id": "Ebig1", "version": 1, "tooLarge": True}) + "\n")
         with self.assertRaisesRegex(UsageError, "Ebig1"):
             page.read_listing(events)
-        drained = subprocess.run([sys.executable, str(SCRIPTS / "pt.py"), "drain", "--paper", str(self.paper),
-                                  "--events", str(events), "--by", "A. Author"], capture_output=True, text=True, encoding="utf-8")
+        drained = run_pt("drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author")
         self.assertEqual(drained.returncode, 2, drained.stderr)
         self.assertIn("Ebig1", drained.stderr)
         self.assertEqual(self.acted(), [])
 
     def test_the_command_line(self):
         events = listing(self.tmp / "events.jsonl", session())
-        run = [sys.executable, str(SCRIPTS / "pt.py")]
         files = []
         for k in (1, 2):
             notes = self.tmp / f"n{k}.json"
-            folded = subprocess.run(run + ["fold", "--paper", str(self.paper), "--events", str(events),
-                                           "--notes", str(notes), "--decisions", str(self.tmp / "d.json")],
-                                    capture_output=True, text=True, encoding="utf-8")
-            self.assertEqual((folded.returncode, json.loads(folded.stdout)), (0, {"notes": 2, "decisions": 2}), folded.stderr)
+            folded = run_pt("fold", "--paper", str(self.paper), "--events", str(events),
+                            "--notes", str(notes), "--decisions", str(self.tmp / "d.json"))
+            self.assertEqual((folded.returncode, json.loads(folded.stdout)), (0, {"notes": 2, "decisions": 2, "late_actions": []}), folded.stderr)
             files.append(notes.read_text(encoding="utf-8"))
         # Two runs on the same record and events give the same numbers.
         self.assertEqual(files[0], files[1])
         self.assertEqual([(n["note"], n["page_note"]) for n in json.loads(files[0])], [("N3", "N3"), ("N4", eid(1))])
         # The listing is complete when the skill has followed every nextCursor, so drain takes no count.
-        counted = subprocess.run(run + ["drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author",
-                                        "--count", "11"], capture_output=True, text=True, encoding="utf-8")
+        counted = run_pt("drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author", "--count", "11")
         self.assertEqual(counted.returncode, 2, counted.stdout)
         self.assertIn("--count", counted.stderr)
         self.assertEqual(self.acted(), [])
-        drained = subprocess.run(run + ["drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author"],
-                                 capture_output=True, text=True, encoding="utf-8")
+        drained = run_pt("drain", "--paper", str(self.paper), "--events", str(events), "--by", "A. Author")
         self.assertEqual((drained.returncode, json.loads(drained.stdout)), (0, {"events": 11, "written": 11}), drained.stderr)
 
     def page_view(self, events, notes):
         """The page's own view of events and of the documents of its notes collection, run by Node."""
         file = self.tmp / "in.json"
         file.write_text(json.dumps({"events": events, "notes": notes}), encoding="utf-8")
-        out = subprocess.run(["node", str(SCRIPTS / "tests" / "fold_parity.js"), str(REPO / "page" / "desk.html"), str(file)],
-                             capture_output=True, text=True, encoding="utf-8")
-        self.assertEqual(out.returncode, 0, out.stderr)
-        return json.loads(out.stdout)
+        views = []
+        for host in ("hosted", "local"):
+            html = self.tmp / (host + ".html")
+            html.write_text(page.render(host), encoding="utf-8")
+            out = subprocess.run(["node", str(TESTS / "fold_parity.js"), str(html), str(file)],
+                                 capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(out.returncode, 0, out.stderr)
+            views.append(json.loads(out.stdout))
+        self.assertEqual(views[0], views[1])
+        return views[0]
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_the_page_computes_the_same_fold(self):

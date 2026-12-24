@@ -1,0 +1,20 @@
+{
+  "name": "paper-tracked",
+  "interface": {
+    "displayName": "PaperTracked"
+  },
+  "plugins": [
+    {
+      "name": "paper-tracked",
+      "source": {
+        "source": "local",
+        "path": "./plugins/codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

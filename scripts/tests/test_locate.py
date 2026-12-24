@@ -8,7 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from helpers import ROUND1, paper_copy  # noqa: E402
-from ptlib import apply, locate  # noqa: E402
+from papertracked import apply, locate  # noqa: E402
 
 
 class Locate(unittest.TestCase):

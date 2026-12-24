@@ -1,0 +1,58 @@
+{
+  "source": "f3e8343f9940cd6d5bee9b80e3676b19b54521c2eca6c3b51606621786bb916f",
+  "macros": "aa721923e338f99b97845286df515e1c6b3076c46e15a1b621581e4f1cfe02ca",
+  "events": [
+    {
+      "event": "version",
+      "version": "v1",
+      "commit": null,
+      "pdf_sha256": "7413218950e67cab74f9d63b18606846521f44d38d78dbd64d698745018f8b30",
+      "pages": 1
+    },
+    {
+      "event": "proposed",
+      "change": "C1",
+      "note": null,
+      "target": "text",
+      "on": "original",
+      "origin": "author",
+      "file": "main.tex",
+      "line": 27,
+      "commit": null,
+      "before_tex": "heat passes",
+      "before_plain": "heat passes",
+      "after_tex": "\\chg{C1}{heat passes}{heat per second passes}",
+      "after_plain": "heat per second passes",
+      "context_before": " stop changing, what will a thermometer read halfway along the rod? ink A steady balance The rod has a uniform cross section and insulated sides. There are no internal heat sources. The same amount of",
+      "context_after": "through each cross section. For constant thermal conductivity, Fourier's law then gives a constant temperature gradient along the rod. Let x measure distance from the warm end and let L be the length ",
+      "context_flags": [],
+      "why": "A steady balance compares rates of heat flow."
+    },
+    {
+      "event": "proposed",
+      "change": "C2",
+      "note": null,
+      "target": "text",
+      "on": "original",
+      "origin": "author",
+      "file": "main.tex",
+      "line": 37,
+      "commit": null,
+      "before_tex": "the average of the two end\ntemperatures",
+      "before_plain": "the average of the two end temperatures",
+      "after_tex": "\\chg{C2}{the average of the two end\ntemperatures}{50 degrees Celsius}",
+      "after_plain": "50 degrees Celsius",
+      "context_before": "the warm end and let L be the length of the rod. At steady state the temperature is T(x) = T(0) + xL. Each quarter of the rod accounts for a drop of 15 ^C. The temperature at the midpoint is therefore",
+      "context_after": ". center 1pt picture(326,72) ruleblue (15,33)(1,0)296 (15,28)(74,0)5(0,1)10 (15,33)(74,0)54 ink (15,51)(0,0)80^ (89,51)(0,0)65^ (163,51)(0,0)50^ (237,51)(0,0)35^",
+      "context_flags": [],
+      "why": "Give the predicted thermometer reading explicitly."
+    },
+    {
+      "event": "version",
+      "version": "v2",
+      "commit": null,
+      "pdf_sha256": "669aa0779bb09994fe652a595ca61079928d9c8fd83943fb10952207dd5caa7b",
+      "pages": 1
+    }
+  ]
+}
